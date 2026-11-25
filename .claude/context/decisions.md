@@ -2,6 +2,13 @@
 
 Newest first.
 
+## 2026-11-25: region, time zone and delay label (user)
+
+- Region: only S-Bahn lines that reach Zürich (City or Flughafen); grow later.
+- Train times are read as `Europe/Zurich` and stored in UTC, the time zone of the weather data.
+- Delay label: arrival delay, delayed at >= 3 min, only for `REAL` arrivals at stops not
+  cancelled; unconfirmed times are noise. Clock-change hours raise an error until decided.
+
 ## 2026-11-25: setup decisions (user)
 
 - The git email stays under `authors` in `pyproject.toml`.
@@ -11,4 +18,5 @@ Newest first.
 
 - uv + `pyproject.toml`, src layout, package `swiss_train_delays`.
 - Runtime deps: polars, duckdb. Dev deps: jupyter, ruff, pytest (pytest added for the tests).
-- Region filter for ingest is a proposal pending the user's decision (see `NOTES.md`).
+- Region filter for ingest is a proposal pending the user's decision (see `NOTES.md`);
+  superseded by the region decision above.

@@ -7,12 +7,14 @@ Steps, all on a lazy Polars query (the ~670 MB CSV is never loaded completely):
 
 1. Read every column as a string: type inference breaks on foreign stop IDs like
    "1300142LUINO1".
-2. Normalise the stop ID (BPUIC field) to the 7-digit stop code.
-3. Keep S-Bahn trains whose journey calls at at least one station in ZURICH_STATIONS, and of
-   those journeys only the Swiss stops. This region filter is a proposal (see NOTES.md).
-4. Parse dates, times and booleans, rename the columns to English.
-
-Times stay naive (no time zone): the source doesn't document one. See NOTES.md.
+2. Normalize the stop ID (BPUIC field) to the 7-digit stop code.
+3. Keep S-Bahn trains whose journey calls at least one station in ZURICH_STATIONS, and of
+   those journeys only the Swiss stops (region decided 2026-11-25, see NOTES.md).
+4. Parse dates, times and booleans; convert the times from Swiss local time to UTC, the time
+   zone of the weather data.
+5. Rename the columns to English.
+6. Add the delay label: arrival delay in minutes and `is_delayed` (>= 3 min), only for
+   confirmed ("REAL") arrivals at stops that were not cancelled.
 """
 
 import argparse
@@ -49,8 +51,12 @@ COLUMNS: dict[str, str] = {
 BOOL_COLUMNS = ["ZUSATZFAHRT_TF", "FAELLT_AUS_TF", "DURCHFAHRT_TF"]
 SCHEDULED_FORMAT = "%d.%m.%Y %H:%M"  # minute precision
 ACTUAL_FORMAT = "%d.%m.%Y %H:%M:%S"  # second precision
+TIME_COLUMNS = ["ANKUNFTSZEIT", "AN_PROGNOSE", "ABFAHRTSZEIT", "AB_PROGNOSE"]
+LOCAL_TIME_ZONE = "Europe/Zurich"  # assumed: the source doesn't document a time zone
 
-# Proposed region anchor: the 23 train stations named "Zürich ..." in the 2026-11-24 file
+DELAY_THRESHOLD_MIN = 3  # a stop counts as delayed at >= 3 min late
+
+# Region anchor: the 23 train stations named "Zürich ..." in the 2026-11-24 file
 # (the City of Zürich plus Zürich Flughafen). A journey belongs to the region if it calls at one.
 ZURICH_STATIONS: dict[int, str] = {
     8503000: "Zürich HB",
@@ -99,6 +105,15 @@ def normalise_stop_id(bpuic: pl.Expr) -> pl.Expr:
     return pl.coalesce(numeric, from_sloid)
 
 
+def local_to_utc(local: pl.Expr) -> pl.Expr:
+    """Read naive Swiss local times as Europe/Zurich and convert them to UTC.
+
+    Times that don't exist (the skipped hour in March) or exist twice (the repeated hour in
+    October) raise an error instead of being guessed: how to treat them is still open.
+    """
+    return local.dt.replace_time_zone(LOCAL_TIME_ZONE).dt.convert_time_zone("UTC")
+
+
 def read_istdaten(path: str | Path) -> pl.LazyFrame:
     """Lazily scan one daily IstDaten CSV with every column as a string."""
     return pl.scan_csv(path, separator=";", infer_schema=False, encoding="utf8")
@@ -120,7 +135,9 @@ def filter_zurich_sbahn(raw: pl.LazyFrame) -> pl.LazyFrame:
 
 
 def clean(filtered: pl.LazyFrame) -> pl.LazyFrame:
-    """Parse types, rename columns to English (key columns first, then COLUMNS order) and sort.
+    """Parse types, convert times to UTC, rename columns to English and add the delay label.
+
+    Column order: key columns, then COLUMNS order, then arr_delay_min and is_delayed.
 
     Rows are sorted by journey and then by scheduled time (arrival, or departure at the first
     stop): joins and the streaming engine don't guarantee the CSV order.
@@ -131,14 +148,27 @@ def clean(filtered: pl.LazyFrame) -> pl.LazyFrame:
         pl.col("AN_PROGNOSE", "AB_PROGNOSE").str.strptime(pl.Datetime("us"), ACTUAL_FORMAT),
         # The cookbook says null means false
         *[(pl.col(c) == "true").fill_null(False) for c in BOOL_COLUMNS],
-    )
+    ).with_columns(local_to_utc(pl.col(TIME_COLUMNS)))
     key = ["operating_day", "journey_id", "stop_id"]
     rest = [c for c in COLUMNS.values() if c not in key]
     return (
         typed.rename(COLUMNS)
         .select(*key, *rest)
+        .with_columns(add_delay_label())
+        .with_columns(is_delayed=pl.col("arr_delay_min") >= DELAY_THRESHOLD_MIN)
         .sort("operating_day", "journey_id", pl.coalesce("arr_scheduled", "dep_scheduled"))
     )
+
+
+def add_delay_label() -> pl.Expr:
+    """Arrival delay in minutes, or null unless the arrival is confirmed and not cancelled.
+
+    PROGNOSE, GESCHAETZT and UNBEKANNT times are never confirmed, so they get no label; a
+    cancelled stop has no actual arrival. Implausible delays (see NOTES.md) are not fixed yet.
+    """
+    delay = (pl.col("arr_actual") - pl.col("arr_scheduled")).dt.total_seconds(fractional=True)
+    confirmed = (pl.col("arr_status") == "REAL") & ~pl.col("is_cancelled")
+    return pl.when(confirmed).then(delay / 60).alias("arr_delay_min")
 
 
 def ingest(csv_path: str | Path, out_dir: str | Path = "data/processed") -> Path:
@@ -161,6 +191,8 @@ def main() -> None:
         pl.len().alias("rows"),
         pl.col("journey_id").n_unique().alias("journeys"),
         pl.col("stop_id").n_unique().alias("stations"),
+        pl.col("arr_delay_min").count().alias("labelled_arrivals"),
+        pl.col("is_delayed").mean().alias("share_delayed"),
     )
     print(f"wrote {out_path}")
     print(stats.collect())
