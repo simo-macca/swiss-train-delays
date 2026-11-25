@@ -1,0 +1,12 @@
+BETRIEBSTAG;FAHRT_BEZEICHNER;BETREIBER_ID;BETREIBER_ABK;BETREIBER_NAME;PRODUKT_ID;LINIEN_ID;LINIEN_TEXT;UMLAUF_ID;VERKEHRSMITTEL_TEXT;ZUSATZFAHRT_TF;FAELLT_AUS_TF;BPUIC;HALTESTELLEN_NAME;ANKUNFTSZEIT;AN_PROGNOSE;AN_PROGNOSE_STATUS;ABFAHRTSZEIT;AB_PROGNOSE;AB_PROGNOSE_STATUS;DURCHFAHRT_TF;SLOID
+24.11.2026;test:s12;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;12;S12;;S;false;false;8506000;Winterthur;;;;24.11.2026 07:01;24.11.2026 07:01:30;REAL;false;ch:1:sloid:6000
+24.11.2026;test:s12;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;12;S12;;S;false;false;850300301;Zürich Stadelhofen;24.11.2026 07:20;24.11.2026 07:24:10;REAL;24.11.2026 07:21;24.11.2026 07:24:50;REAL;false;ch:1:sloid:3003
+24.11.2026;test:s12;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;12;S12;;S;false;false;8503000;Zürich HB;24.11.2026 07:25;24.11.2026 07:28:00;REAL;24.11.2026 07:27;24.11.2026 07:29:00;REAL;false;ch:1:sloid:3000
+24.11.2026;test:s12;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;12;S12;;S;false;false;8014441;Foreign test stop;24.11.2026 07:40;24.11.2026 07:41:00;REAL;24.11.2026 07:41;24.11.2026 07:42:00;REAL;false;
+24.11.2026;test:s12;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;12;S12;;S;false;true;8500309;Brugg AG;24.11.2026 07:55;;UNBEKANNT;;;;false;ch:1:sloid:309
+24.11.2026;test:bern-s1;85:33;BLS-bls;BLS AG (bls);Zug;1;S1;;S;false;false;8507000;Bern;;;;24.11.2026 08:00;24.11.2026 08:00:20;REAL;false;ch:1:sloid:7000
+24.11.2026;test:bern-s1;85:33;BLS-bls;BLS AG (bls);Zug;1;S1;;S;false;false;8507100;Thun;24.11.2026 08:20;24.11.2026 08:21:00;REAL;;;;false;ch:1:sloid:7100
+24.11.2026;test:ic;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;3;IC3;;IC;false;false;8503000;Zürich HB;;;;24.11.2026 09:07;24.11.2026 09:07:40;REAL;false;ch:1:sloid:3000
+24.11.2026;test:ic;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;3;IC3;;IC;false;false;8500010;Basel SBB;24.11.2026 10:00;24.11.2026 10:02:00;REAL;;;;false;ch:1:sloid:10
+24.11.2026;test:bus;85:3849;VBZ;Verkehrsbetriebe Zürich;Bus;31;31;;B;false;false;850300050;Zürich HB (bus);;;;24.11.2026 09:00;24.11.2026 09:00:30;REAL;false;ch:1:sloid:3000:0:50
+24.11.2026;test:bus;85:3849;VBZ;Verkehrsbetriebe Zürich;Bus;31;31;;B;false;false;8591000;Test bus stop;24.11.2026 09:10;24.11.2026 09:11:00;REAL;;;;false;ch:1:sloid:91000
