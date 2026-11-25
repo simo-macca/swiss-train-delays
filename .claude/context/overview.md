@@ -11,6 +11,7 @@ data/raw/ogd-smn_sma_h_recent.csv  (not processed yet)
 
 - `src/swiss_train_delays/ingest.py`: reads one daily IstDaten CSV lazily, keeps S-Bahn trains that call at a Zürich station (City of Zürich plus Zürich Flughafen) and only their Swiss stops, normalises the stop ID to the 7-digit BPUIC, parses times and converts them from Swiss local time to UTC, renames columns to English, adds the delay label (`arr_delay_min`, `is_delayed` at >= 3 min, only for confirmed arrivals), sorts by journey and time, writes Parquet.
 - `notebooks/`: the user's local exploration notebooks, git-ignored (not part of the project).
+- `.pre-commit-config.yaml`: git hooks (file checks, ruff, `data/` guard; pytest on push).
 - `tests/`: pytest tests; `tests/fixtures/` holds tiny hand-made CSV samples.
 - `data/raw/`, `data/processed/`: git-ignored data.
 - `NOTES.md`: findings about the data and open questions for the user.

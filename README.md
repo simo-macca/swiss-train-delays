@@ -20,7 +20,11 @@ Requires [uv](https://docs.astral.sh/uv/). uv installs Python 3.12 if needed.
 
 ```bash
 uv sync
+uv run pre-commit install
 ```
+
+The second command installs git hooks (see `.pre-commit-config.yaml`): every commit runs ruff and
+some file checks and refuses files under `data/`; every push runs the tests.
 
 ## Usage
 
@@ -35,6 +39,8 @@ Checks:
 ```bash
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
+
+Or all hooks at once: `uv run pre-commit run --all-files`.
 
 ## Layout
 

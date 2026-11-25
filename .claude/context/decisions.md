@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2026-11-25: pre-commit (user)
+
+- `pre-commit` framework (dev dependency) with pre-commit-hooks, ruff (`ruff-check` without
+  auto-fix, `ruff-format`; same version as `pyproject.toml`), a local guard against `data/` files
+  and `pytest` on pre-push.
+
 ## 2026-11-25: region, time zone and delay label (user)
 
 - Region: only S-Bahn lines that reach Zürich (City or Flughafen); grow later.
@@ -17,6 +23,7 @@ Newest first.
 ## 2026-11-25: project setup
 
 - uv + `pyproject.toml`, src layout, package `swiss_train_delays`.
-- Runtime deps: polars, duckdb. Dev deps: jupyter, ruff, pytest (pytest added for the tests).
+- Runtime deps: polars, duckdb. Dev deps: jupyter, ruff, pytest (pytest added for the tests);
+  pre-commit added later the same day.
 - Region filter for ingest is a proposal pending the user's decision (see `NOTES.md`);
   superseded by the region decision above.

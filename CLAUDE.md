@@ -13,9 +13,11 @@ exploration; no modelling, database or dashboard yet.
 ## Commands
 
 - `uv sync`: install dependencies
+- `uv run pre-commit install`: once per clone, installs the git hooks
 - `uv run pytest`: tests (always allowed)
 - `uv run ruff check .` and `uv run ruff format --check .`: read-only checks (always allowed)
-- `uv run ruff format .`: formatter, only at the end before pushing
+- `uv run ruff format .`: formatter, only at the end before pushing (the `ruff-format` hook
+  also formats the staged files on each commit)
 - `uv run python -m swiss_train_delays.ingest <csv>`: writes Parquet to `data/processed/`
 
 ## Must not break
@@ -26,4 +28,6 @@ exploration; no modelling, database or dashboard yet.
 - Data questions (region filter, time zones, ID formats) are the user's decisions: record them in
   `NOTES.md` and ask, don't guess.
 
-No pre-commit hooks and no CI yet.
+Pre-commit hooks (`.pre-commit-config.yaml`): on commit, file hygiene, `ruff check` (no auto-fix),
+`ruff format` and a guard that rejects files under `data/`; on push, `pytest`. If `ruff format` or
+a hygiene hook changes files, the commit stops: re-add the files and commit again. No CI yet.
