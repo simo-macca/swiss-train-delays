@@ -24,12 +24,6 @@ uv sync
 
 ## Usage
 
-Explore the data in the notebooks:
-
-```bash
-uv run jupyter lab notebooks/
-```
-
 Filter one daily IstDaten file to Zurich S-Bahn trains and write Parquet to `data/processed/`:
 
 ```bash
@@ -47,7 +41,7 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 data/raw/         downloaded source files (git-ignored)
 data/processed/   Parquet written by the ingest script (git-ignored)
-notebooks/        exploration notebooks
+notebooks/        local exploration notebooks (git-ignored)
 src/swiss_train_delays/  Python package (ingest script)
 tests/            pytest tests with tiny hand-made fixtures
 NOTES.md          findings and open questions about the data

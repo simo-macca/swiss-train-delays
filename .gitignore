@@ -323,3 +323,6 @@ data/
 # Claude: personal, machine-local settings only
 .claude/settings.local.json
 CLAUDE.local.md
+
+# Exploration notebooks are personal scratch work, kept locally only
+notebooks/
