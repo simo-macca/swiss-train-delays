@@ -1,3 +1,4 @@
+import shutil
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import pytest
 from swiss_train_delays.ingest import (
     filter_zurich_sbahn,
     ingest,
+    ingest_all,
     local_to_utc,
     normalise_stop_id,
     read_istdaten,
@@ -98,6 +100,28 @@ def test_night_sbahn_is_kept(tmp_path):
     assert df["service_category"].to_list() == ["SN", "SN"]
     assert df["stop_name"].to_list() == ["Zürich HB", "Winterthur"]
     assert df["arr_delay_min"].to_list() == [None, 1.0]
+
+
+def test_ingest_all_processes_only_daily_istdaten_files(tmp_path):
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    shutil.copy(SAMPLE, raw / "2026-11-25_istdaten.csv")
+    shutil.copy(SAMPLE, raw / "2026-11-24_IstDaten.csv")  # upper-case name as on the dataset page
+    (raw / "ogd-smn_sma_h_recent.csv").write_text("station_abbr;reference_timestamp\n")
+
+    out = ingest_all(raw, tmp_path / "out")
+    # The weather file is skipped; files are processed in date order
+    assert [p.name for p in out] == [
+        "2026-11-24_IstDaten_zurich_sbahn.parquet",
+        "2026-11-25_istdaten_zurich_sbahn.parquet",
+    ]
+    assert all(pl.read_parquet(p).height > 0 for p in out)
+
+
+def test_ingest_all_fails_without_daily_files(tmp_path):
+    (tmp_path / "ogd-smn_sma_h_recent.csv").write_text("station_abbr;reference_timestamp\n")
+    with pytest.raises(FileNotFoundError):
+        ingest_all(tmp_path)  # only a weather CSV: nothing to ingest
 
 
 def test_local_to_utc_refuses_to_guess_at_clock_changes():

@@ -1,7 +1,11 @@
-"""Filter one daily IstDaten CSV to Zurich S-Bahn trains and write it as Parquet.
+"""Filter daily IstDaten CSVs to Zurich S-Bahn trains and write them as Parquet.
 
 Usage:
     uv run python -m swiss_train_delays.ingest data/raw/2026-11-24_istdaten.csv
+    uv run python -m swiss_train_delays.ingest --all    # every *_istdaten.csv in data/raw/
+
+With --all the files are processed one after another, so memory use stays that of one day. The
+run stops at the first file that fails (e.g. a clock-change day); files already written stay.
 
 Steps, all on a lazy Polars query (the ~670 MB CSV is never loaded completely):
 
@@ -105,7 +109,7 @@ def normalise_stop_id(bpuic: pl.Expr) -> pl.Expr:
     # strict=False: an implausibly long number becomes null instead of failing the whole file
     sloid_number = bpuic.str.extract(r"^ch:1:sloid:(\d+)", 1).cast(pl.Int32, strict=False)
     from_sloid = (
-        pl.when(sloid_number < 100_000).then(sloid_number + 8_500_000).otherwise(sloid_number)
+        pl.when(sloid_number < 100_000).then(sloid_number + SWISS_MIN).otherwise(sloid_number)
     )
     return pl.coalesce(numeric, from_sloid)
 
@@ -185,22 +189,63 @@ def ingest(csv_path: str | Path, out_dir: str | Path = "data/processed") -> Path
     return out_path
 
 
+def daily_csvs(raw_dir: str | Path) -> list[Path]:
+    """The daily IstDaten files in raw_dir (`*_istdaten.csv`, any case), sorted by name (= date).
+
+    Other CSVs in the folder, like the MeteoSwiss weather file, are not matched.
+    """
+    return sorted(p for p in Path(raw_dir).iterdir() if p.name.lower().endswith("_istdaten.csv"))
+
+
+def ingest_all(raw_dir: str | Path, out_dir: str | Path = "data/processed") -> list[Path]:
+    """Ingest every daily IstDaten file in raw_dir, one at a time; return the Parquet paths."""
+    csvs = daily_csvs(raw_dir)
+    if not csvs:
+        raise FileNotFoundError(f"no *_istdaten.csv files in {raw_dir}")
+    return [ingest(csv, out_dir) for csv in csvs]
+
+
+def summary(parquet_paths: list[Path]) -> pl.DataFrame:
+    """One row per written file: rows, journeys, stations, labelled arrivals, share delayed."""
+    return pl.concat(
+        pl.scan_parquet(p).select(
+            pl.lit(p.name).alias("file"),
+            pl.len().alias("rows"),
+            pl.col("journey_id").n_unique().alias("journeys"),
+            pl.col("stop_id").n_unique().alias("stations"),
+            pl.col("arr_delay_min").count().alias("labelled_arrivals"),
+            pl.col("is_delayed").mean().alias("share_delayed"),
+        )
+        for p in parquet_paths
+    ).collect()
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Filter one daily IstDaten CSV to Parquet.")
-    parser.add_argument("csv", type=Path, help="daily IstDaten CSV in data/raw/")
+    parser = argparse.ArgumentParser(
+        description="Filter daily IstDaten CSVs to Zurich S-Bahn trains and write Parquet."
+    )
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("csv", type=Path, nargs="?", help="one daily IstDaten CSV")
+    source.add_argument(
+        "--all", action="store_true", help="every *_istdaten.csv in --raw-dir, one after another"
+    )
+    parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"), help="used with --all")
     parser.add_argument("--out-dir", type=Path, default=Path("data/processed"))
     args = parser.parse_args()
 
-    out_path = ingest(args.csv, args.out_dir)
-    stats = pl.scan_parquet(out_path).select(
-        pl.len().alias("rows"),
-        pl.col("journey_id").n_unique().alias("journeys"),
-        pl.col("stop_id").n_unique().alias("stations"),
-        pl.col("arr_delay_min").count().alias("labelled_arrivals"),
-        pl.col("is_delayed").mean().alias("share_delayed"),
-    )
-    print(f"wrote {out_path}")
-    print(stats.collect())
+    if args.raw_dir != parser.get_default("raw_dir") and not args.all:
+        parser.error("--raw-dir only works with --all")
+
+    if args.all:
+        out_paths = ingest_all(args.raw_dir, args.out_dir)
+    else:
+        out_paths = [ingest(args.csv, args.out_dir)]
+
+    for out_path in out_paths:
+        print(f"wrote {out_path}")
+
+    with pl.Config(tbl_rows=-1, tbl_width_chars=140, fmt_str_lengths=60):
+        print(summary(out_paths))
 
 
 if __name__ == "__main__":

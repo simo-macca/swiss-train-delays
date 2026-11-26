@@ -34,6 +34,14 @@ Filter one daily IstDaten file to Zurich S-Bahn trains and write Parquet to `dat
 uv run python -m swiss_train_delays.ingest data/raw/2026-11-24_istdaten.csv
 ```
 
+Or every daily file in `data/raw/` (`*_istdaten.csv`, one after another; other CSVs like the weather file are skipped):
+
+```bash
+uv run python -m swiss_train_delays.ingest --all
+```
+
+Both print a summary table, one row per file (rows, journeys, stations, labelled arrivals, share delayed). With `--all` the run stops at the first file that fails; files already written stay. Options: `--raw-dir` (folder for `--all`, default `data/raw`) and `--out-dir` (default `data/processed`).
+
 Checks:
 
 ```bash
@@ -51,7 +59,7 @@ Or all hooks at once: `uv run pre-commit run --all-files`. On GitHub, every push
 | GitHub Pages deploy | later | |
 | First look at both datasets | done | [`docs/files/`](docs/files/) |
 | Region, time zone, delay label decided | done | [`NOTES.md`](NOTES.md) |
-| Ingest one IstDaten day to Parquet (region filter, UTC, label) | done | `src/swiss_train_delays/ingest.py` |
+| Ingest IstDaten days to Parquet (region filter, UTC, label; one file or `--all`) | done | `src/swiss_train_delays/ingest.py` |
 | Documentation of data sources and APIs | done | [`docs/`](docs/README.md) |
 | Download IstDaten automatically | not started | [`docs/api/opentransportdata-downloads.md`](docs/api/opentransportdata-downloads.md) |
 | Download and parse weather | not started | [`docs/api/meteoswiss-stac.md`](docs/api/meteoswiss-stac.md) |
