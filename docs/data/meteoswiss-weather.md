@@ -12,7 +12,8 @@ Sources (read 2026-11-25):
 - Terms of use: <https://opendatadocs.meteoswiss.ch/general/terms-of-use>
 
 How to download it: [../api/meteoswiss-stac.md](../api/meteoswiss-stac.md).
-The file we downloaded: [../files/ogd-smn_sma_h_recent.md](../files/ogd-smn_sma_h_recent.md).
+Structure of an hourly station file as found in practice:
+[../files/meteoswiss-smn-hourly-csv.md](../files/meteoswiss-smn-hourly-csv.md).
 
 ## Files
 
@@ -71,8 +72,8 @@ Main hourly parameters (from `ogd-smn_meta_parameters.csv`):
 | `sre000h0` | sunshine duration, hourly total | min |
 | `ure200h0` | relative humidity 2 m above ground, hourly mean | % |
 
-Every column of the hourly SMA file is explained in
-[../files/ogd-smn_sma_h_recent.md](../files/ogd-smn_sma_h_recent.md).
+Every column of an hourly station file is explained in
+[../files/meteoswiss-smn-hourly-csv.md](../files/meteoswiss-smn-hourly-csv.md).
 
 ## Station SMA
 

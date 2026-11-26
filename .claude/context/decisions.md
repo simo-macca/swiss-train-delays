@@ -11,7 +11,8 @@ Newest first.
 ## 2026-11-26: documentation layout (user)
 
 - `docs/`: only what was found online and in the downloaded files, no references to the project
-  code; `docs/files/` describes every file in `data/raw/`.
+  code; `docs/files/` describes each type of file generically (changed the same day from one
+  description per downloaded file).
 - `NOTES.md`: only decisions and why, open questions, questions and answers.
 - Project status table in `README.md`. `.gitignore` anchors `/data/` and `/notebooks/` to the
   repo root so `docs/data/` is tracked.

@@ -12,7 +12,8 @@ Sources (read 2026-11-25):
 - Terms of use: <https://opentransportdata.swiss/en/terms-of-use/>
 
 How to download it: [../api/opentransportdata-downloads.md](../api/opentransportdata-downloads.md).
-The file we downloaded: [../files/2026-11-24_istdaten.md](../files/2026-11-24_istdaten.md).
+Structure of a daily file as found in practice:
+[../files/istdaten-daily-csv.md](../files/istdaten-daily-csv.md).
 
 ## The dataset
 

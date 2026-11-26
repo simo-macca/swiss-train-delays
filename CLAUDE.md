@@ -8,7 +8,7 @@ exploration; no modelling, database or dashboard yet.
 - Architecture and folder map: `.claude/context/overview.md`
 - Decision log: `.claude/context/decisions.md`
 - Decisions and why, open questions, answers to my questions: `NOTES.md`
-- Data sources, APIs and one description per downloaded file: `docs/README.md` (no references to
+- Data sources, APIs and one description per type of file: `docs/README.md` (no references to
   the project code there)
 - Project status table: `README.md`
 - Python conventions: `.claude/rules/python.md`
@@ -30,7 +30,7 @@ exploration; no modelling, database or dashboard yet.
 - Tests use tiny hand-made fixtures in `tests/fixtures/`, never the real files.
 - Data questions (region filter, time zones, ID formats) are the user's decisions: record them in
   `NOTES.md` and ask, don't guess.
-- Every new file in `data/raw/` gets a description in `docs/files/`.
+- A new type of data file (not every new download) gets a generic description in `docs/files/`.
 
 Pre-commit hooks (`.pre-commit-config.yaml`): on commit, file hygiene, `ruff check` (no auto-fix),
 `ruff format` and a guard that rejects files under `data/`; on push, `pytest`. If `ruff format` or

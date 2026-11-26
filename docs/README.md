@@ -1,9 +1,9 @@
 # Documentation
 
-Reference notes on the data sources, their APIs and the downloaded files. The data and API notes
-are written from the official documentation (read 2026-11-25); places marked "tried" were checked
-against the real services. The file descriptions in `files/` were computed from the files
-themselves.
+Reference notes on the data sources, their APIs and the structure of their files. The data and
+API notes are written from the official documentation (read 2026-11-25); places marked "tried"
+were checked against the real services. The file type descriptions in `files/` come from
+inspecting real files.
 
 ## Data sources
 
@@ -21,12 +21,12 @@ themselves.
 - [api/gtfs-realtime.md](api/gtfs-realtime.md): planned timetable (GTFS static) and live delays
   (GTFS-RT, key).
 
-## Downloaded files
+## File types
 
-One description per file in `data/raw/`: format, every column, value ranges, oddities.
+The structure and logic of each type of file, its columns and the things to watch out for.
 
-- [files/2026-11-24_istdaten.md](files/2026-11-24_istdaten.md): one day of IstDaten.
-- [files/ogd-smn_sma_h_recent.md](files/ogd-smn_sma_h_recent.md): hourly weather at Zürich /
-  Fluntern, 2026 so far.
+- [files/istdaten-daily-csv.md](files/istdaten-daily-csv.md): a daily IstDaten CSV.
+- [files/meteoswiss-smn-hourly-csv.md](files/meteoswiss-smn-hourly-csv.md): an hourly MeteoSwiss
+  station CSV.
 
-Add a file here for every new file downloaded.
+Add a description only for a new type of file, not for every download.
