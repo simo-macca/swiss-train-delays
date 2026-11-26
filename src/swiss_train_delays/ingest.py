@@ -8,8 +8,9 @@ Steps, all on a lazy Polars query (the ~670 MB CSV is never loaded completely):
 1. Read every column as a string: type inference breaks on foreign stop IDs like
    "1300142LUINO1".
 2. Normalize the stop ID (BPUIC field) to the 7-digit stop code.
-3. Keep S-Bahn trains whose journey calls at least one station in ZURICH_STATIONS, and of
-   those journeys only the Swiss stops (region decided 2026-11-25, see NOTES.md).
+3. Keep S-Bahn trains (day and night, SBAHN_CATEGORIES) whose journey calls at least one
+   station in ZURICH_STATIONS, and of those journeys only the Swiss stops (region decided
+   2026-11-25, night S-Bahn added 2026-11-26, see NOTES.md).
 4. Parse dates, times and booleans; convert the times from Swiss local time to UTC, the time
    zone of the weather data.
 5. Rename the columns to English.
@@ -56,8 +57,9 @@ LOCAL_TIME_ZONE = "Europe/Zurich"  # assumed: the source doesn't document a time
 
 DELAY_THRESHOLD_MIN = 3  # a stop counts as delayed at >= 3 min late
 
-# Region anchor: the 23 train stations named "Zürich ..." in the 2026-11-24 file
-# (the City of Zürich plus Zürich Flughafen). A journey belongs to the region if it calls at one.
+# Region anchor: the 23 train stations named "Zürich ..." (the City of Zürich plus Zürich
+# Flughafen); the same 23 in every daily file from 2026-11-20 to 2026-11-25. A journey belongs to
+# the region if it calls at one.
 ZURICH_STATIONS: dict[int, str] = {
     8503000: "Zürich HB",
     8503001: "Zürich Altstetten",
@@ -83,6 +85,9 @@ ZURICH_STATIONS: dict[int, str] = {
     8503093: "Zürich Manegg",
     8503094: "Zürich Leimbach",
 }
+
+# Service categories counted as S-Bahn: day S-Bahn and the night S-Bahn of weekend nights
+SBAHN_CATEGORIES = ["S", "SN"]
 
 SWISS_MIN, SWISS_MAX = 8_500_000, 8_599_999  # Swiss stop codes start with country code 85
 
@@ -122,7 +127,7 @@ def read_istdaten(path: str | Path) -> pl.LazyFrame:
 def filter_zurich_sbahn(raw: pl.LazyFrame) -> pl.LazyFrame:
     """Keep the Swiss stops of S-Bahn train journeys that call at a station in ZURICH_STATIONS."""
     sbahn = raw.filter(
-        pl.col("PRODUKT_ID") == "Zug", pl.col("VERKEHRSMITTEL_TEXT") == "S"
+        pl.col("PRODUKT_ID") == "Zug", pl.col("VERKEHRSMITTEL_TEXT").is_in(SBAHN_CATEGORIES)
     ).with_columns(normalise_stop_id(pl.col("BPUIC")).alias("stop_id"))
 
     journey_key = ["BETRIEBSTAG", "FAHRT_BEZEICHNER"]

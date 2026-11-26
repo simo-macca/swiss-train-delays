@@ -12,3 +12,8 @@ BETRIEBSTAG;FAHRT_BEZEICHNER;BETREIBER_ID;BETREIBER_ABK;BETREIBER_NAME;PRODUKT_I
 24.11.2026;test:ic;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;3;IC3;;IC;false;false;8500010;Basel SBB;24.11.2026 10:00;24.11.2026 10:02:00;REAL;;;;false;ch:1:sloid:10
 24.11.2026;test:bus;85:3849;VBZ;Verkehrsbetriebe Zürich;Bus;31;31;;B;false;false;850300050;Zürich HB (bus);;;;24.11.2026 09:00;24.11.2026 09:00:30;REAL;false;ch:1:sloid:3000:0:50
 24.11.2026;test:bus;85:3849;VBZ;Verkehrsbetriebe Zürich;Bus;31;31;;B;false;false;8591000;Test bus stop;24.11.2026 09:10;24.11.2026 09:11:00;REAL;;;;false;ch:1:sloid:91000
+24.11.2026;test:s-midnight;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;18012;S;;S;false;false;8503006;Zürich Oerlikon;;;;25.11.2026 00:05;25.11.2026 00:05:30;REAL;false;ch:1:sloid:3006
+24.11.2026;test:s-midnight;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;18012;S;;S;false;false;8503016;Zürich Flughafen;25.11.2026 00:10;25.11.2026 00:14:30;REAL;;;;false;ch:1:sloid:3016
+21.11.2026;test:sn1;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;13710;SN1;;SN;false;false;8503000;Zürich HB;;;;21.11.2026 01:10;21.11.2026 01:10:20;REAL;false;ch:1:sloid:3000
+21.11.2026;test:sn1;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;13710;SN1;;SN;false;false;8506000;Winterthur;21.11.2026 01:35;21.11.2026 01:36:00;REAL;;;;false;ch:1:sloid:6000
+24.11.2026;test:cancelled-only;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;18099;;;;false;true;8503000;Zürich HB;;;UNBEKANNT;;;UNBEKANNT;false;ch:1:sloid:3000

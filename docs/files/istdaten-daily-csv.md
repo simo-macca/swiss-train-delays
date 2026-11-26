@@ -40,9 +40,9 @@ the order of magnitude.
 | `BETREIBER_ID` / `_ABK` / `_NAME` | never | ~145-150 operators, Swiss and foreign (`85:...`, `80:...`) |
 | `PRODUKT_ID` | never | `Bus`, `BUS`, `Tram`, `Zug`, `Metro`, `Zahnradbahn`, `Schiff` |
 | `LINIEN_ID` | never | technical key, mostly a number |
-| `LINIEN_TEXT` | almost never (see cancellations below) | line shown to passengers: `1`, `S12`; some foreign trains combine category and line, e.g. `RERE7` |
+| `LINIEN_TEXT` | almost never (see cancellations below) | line shown to passengers: `1`, `S12`; sometimes only the category without a number (`S`, e.g. some SBB and RhB S-Bahn journeys); some foreign trains combine category and line, e.g. `RERE7` |
 | `UMLAUF_ID` | about half | only filled when the operator sends circulations |
-| `VERKEHRSMITTEL_TEXT` | almost never (see cancellations below) | ~28-31 categories, most frequent `B` (bus), `T` (tram), `S`, `R`, `RE`, `IR`, `M` (metro); also e.g. `BN` (night bus) on weekend nights |
+| `VERKEHRSMITTEL_TEXT` | almost never (see cancellations below) | ~28-31 categories, most frequent `B` (bus), `T` (tram), `S`, `R`, `RE`, `IR`, `M` (metro); also e.g. `BN` (night bus) and `SN` (night S-Bahn) on weekend nights |
 | `ZUSATZFAHRT_TF`, `FAELLT_AUS_TF`, `DURCHFAHRT_TF` | never in practice | `true` / `false` |
 | `BPUIC` | never | 7 digits, 9 digits, rarely other formats (foreign) |
 | `HALTESTELLEN_NAME` | very rarely | free text from the operator |
