@@ -12,6 +12,8 @@ Current stage: project setup and a first look at the data. No modelling yet.
 | Actual data v2 ("Ist-Daten"): scheduled and actual times of every stop of every public transport journey in Switzerland, one CSV per day | [opentransportdata.swiss dataset](https://data.opentransportdata.swiss/dataset/ist-daten-v2), [cookbook](https://opentransportdata.swiss/en/cookbook/actual-data/) | `data/raw/2026-11-24_istdaten.csv` |
 | MeteoSwiss SwissMetNet automatic weather stations, hourly values, station SMA (Zürich / Fluntern) | [MeteoSwiss open data docs](https://opendatadocs.meteoswiss.ch/a-data-groundbased/a1-automatic-weather-stations), [parameter list](https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_parameters.csv) | `data/raw/ogd-smn_sma_h_recent.csv` |
 
+Details on both datasets, their download APIs and every downloaded file: [`docs/`](docs/README.md).
+
 Data files are never committed (`data/` is git-ignored). Download them into `data/raw/` by hand.
 
 ## Setup
@@ -42,13 +44,29 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 
 Or all hooks at once: `uv run pre-commit run --all-files`.
 
+## Status
+
+| Step | Status | Where |
+|---|---|---|
+| Project setup (uv, ruff, pytest, pre-commit) | done | `pyproject.toml`, `.pre-commit-config.yaml` |
+| First look at both datasets | done | [`docs/files/`](docs/files/) |
+| Region, time zone, delay label decided | done | [`NOTES.md`](NOTES.md) |
+| Ingest one IstDaten day to Parquet (region filter, UTC, label) | done | `src/swiss_train_delays/ingest.py` |
+| Documentation of data sources and APIs | done | [`docs/`](docs/README.md) |
+| Download IstDaten automatically | not started | [`docs/api/opentransportdata-downloads.md`](docs/api/opentransportdata-downloads.md) |
+| Download and parse weather | not started | [`docs/api/meteoswiss-stac.md`](docs/api/meteoswiss-stac.md) |
+| Join trains with weather (UTC hour) | not started | |
+| Planned timetable / missing journeys | not started | [`docs/api/gtfs-realtime.md`](docs/api/gtfs-realtime.md) |
+| Model, database, dashboard | not started | |
+
 ## Layout
 
 ```
 data/raw/         downloaded source files (git-ignored)
 data/processed/   Parquet written by the ingest script (git-ignored)
+docs/             data sources, APIs and downloaded files
 notebooks/        local exploration notebooks (git-ignored)
 src/swiss_train_delays/  Python package (ingest script)
 tests/            pytest tests with tiny hand-made fixtures
-NOTES.md          findings and open questions about the data
+NOTES.md          decisions and why, open questions, questions and answers
 ```

@@ -2,6 +2,14 @@
 
 Newest first.
 
+## 2026-11-26: documentation layout (user)
+
+- `docs/`: only what was found online and in the downloaded files, no references to the project
+  code; `docs/files/` describes every file in `data/raw/`.
+- `NOTES.md`: only decisions and why, open questions, questions and answers.
+- Project status table in `README.md`. `.gitignore` anchors `/data/` and `/notebooks/` to the
+  repo root so `docs/data/` is tracked.
+
 ## 2026-11-25: pre-commit (user)
 
 - `pre-commit` framework (dev dependency) with pre-commit-hooks, ruff (`ruff-check` without
