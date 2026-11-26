@@ -311,7 +311,7 @@ cython_debug/
 
 ### Project
 # Raw and processed data are never committed (large, re-downloadable)
-data/
+/data/
 
 # JetBrains project files (the selective rules above are not enough)
 .idea/
@@ -325,4 +325,4 @@ data/
 CLAUDE.local.md
 
 # Exploration notebooks are personal scratch work, kept locally only
-notebooks/
+/notebooks/
