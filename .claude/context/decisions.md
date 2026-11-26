@@ -1,0 +1,43 @@
+# Decisions
+
+Newest first.
+
+## 2026-11-26: Markdown style (user)
+
+- One paragraph or list item per line in every Markdown file; no wrapping at a fixed width.
+- `markdownlint-cli2` v0.24.2 in pre-commit with `--fix` (corrects what it can) and in CI (`uv run pre-commit run markdownlint-cli2 --all-files`, fails on any change). Config `.markdownlint-cli2.yaml`: all default rules, MD013 (line length) off, styles pinned (ATX headings, `-` bullets, 2-space nesting, fenced code with backticks, `*` emphasis, `**` strong), duplicate headings allowed in different sections.
+
+## 2026-11-26: night S-Bahn (user)
+
+- The region filter keeps categories `S` and `SN` (`ingest.SBAHN_CATEGORIES`): the Zürich night S-Bahn of weekend nights is part of the network.
+
+## 2026-11-26: CI (user)
+
+- GitHub Actions workflow `.github/workflows/ci.yml`: `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest` on every push and pull request. Actions pinned to exact versions (checkout v7.0.1, setup-uv v10.4.0, uv 0.13.6). GitHub Pages deploy later.
+
+## 2026-11-26: documentation layout (user)
+
+- `docs/`: only what was found online and in the downloaded files, no references to the project code; `docs/files/` describes each type of file generically (changed the same day from one description per downloaded file).
+- `NOTES.md`: only decisions and why, open questions, questions and answers.
+- Project status table in `README.md`. `.gitignore` anchors `/data/` and `/notebooks/` to the repo root so `docs/data/` is tracked.
+
+## 2026-11-25: pre-commit (user)
+
+- `pre-commit` framework (dev dependency) with pre-commit-hooks, ruff (`ruff-check` without auto-fix, `ruff-format`; same version as `pyproject.toml`), a local guard against `data/` files and `pytest` on pre-push.
+
+## 2026-11-25: region, time zone and delay label (user)
+
+- Region: only S-Bahn lines that reach Zürich (City or Flughafen); grow later.
+- Train times are read as `Europe/Zurich` and stored in UTC, the time zone of the weather data.
+- Delay label: arrival delay, delayed at >= 3 min, only for `REAL` arrivals at stops not canceled; unconfirmed times are noise. Clock-change hours raise an error until decided.
+
+## 2026-11-25: setup decisions (user)
+
+- The git email stays under `authors` in `pyproject.toml`.
+- Exploration notebooks are personal scratch work: `notebooks/` is git-ignored and kept locally only.
+
+## 2026-11-25: project setup
+
+- uv + `pyproject.toml`, src layout, package `swiss_train_delays`.
+- Runtime deps: polars, duckdb. Dev deps: jupyter, ruff, pytest (pytest added for the tests); pre-commit added later the same day.
+- Region filter for ingest is a proposal pending the user's decision (see `NOTES.md`); superseded by the region decision above.

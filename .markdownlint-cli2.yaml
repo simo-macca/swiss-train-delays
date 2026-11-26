@@ -1,0 +1,45 @@
+# markdownlint-cli2 configuration
+# Rules: https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
+# Auto-fix is turned on in the pre-commit hook (args: --fix), not here: running markdownlint-cli2
+# directly only reports; through pre-commit (commit, `pre-commit run`, CI) it fixes what it can,
+# and CI fails on any change.
+
+config:
+  # Start from all default rules
+  default: true
+
+  # Line length off: one paragraph or list item per line, break only where the structure needs it
+  MD013: false
+
+  # Pin the styles instead of "consistent within a file", so every file looks the same
+  MD003:
+    style: atx # headings with "#"
+  MD004:
+    style: dash # bullet lists with "-"
+  MD007:
+    indent: 2 # nested lists indented by 2 spaces
+  MD029:
+    style: ordered # numbered lists 1. 2. 3.
+  MD035:
+    style: "---" # horizontal rules
+  MD046:
+    style: fenced # code blocks with ``` fences, never indented
+  MD048:
+    style: backtick # fences with ``` instead of ~~~
+  MD049:
+    style: asterisk # *emphasis*
+  MD050:
+    style: asterisk # **strong**
+
+  # The same heading is fine in different sections (e.g. "Licence" under several sources)
+  MD024:
+    siblings_only: true
+
+# Local and generated files that are not part of the docs (git-ignored anyway; this also covers
+# running markdownlint-cli2 directly instead of through pre-commit)
+ignores:
+  - ".venv/**"
+  - "data/**"
+  - "notebooks/**"
+  - ".pytest_cache/**"
+  - ".ruff_cache/**"

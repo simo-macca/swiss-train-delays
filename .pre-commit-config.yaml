@@ -1,0 +1,47 @@
+# Checks that run on every `git commit` (and pytest on `git push`).
+# Setup once per clone: `uv run pre-commit install`. Run by hand: `uv run pre-commit run --all-files`.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  # Generic file hygiene
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files # refuses files over 500 KB, a second guard against data
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  # Ruff: same version as in pyproject.toml, so the hook and `uv run ruff` agree
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check # lint only, no auto-fix: fix the reported problems yourself
+      - id: ruff-format # formats the staged Python files; re-add them and commit again
+
+  # Markdown style (README, docs/, NOTES ...); rules in .markdownlint-cli2.yaml.
+  # --fix corrects what it can (spacing, list markers, ...) and the commit stops so you can
+  # review and re-add the files; problems it can't fix are reported.
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.24.2
+    hooks:
+      - id: markdownlint-cli2
+        args: [--fix]
+
+  - repo: local
+    hooks:
+      - id: no-data-files
+        name: no files under data/
+        language: fail
+        entry: data files must never be committed
+        files: ^data/
+      - id: pytest
+        name: pytest
+        language: unsupported # runs in the project's uv environment
+        entry: uv run pytest -q
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
