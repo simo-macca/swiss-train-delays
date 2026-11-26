@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2026-11-26: CI (user)
+
+- GitHub Actions workflow `.github/workflows/ci.yml`: `uv sync --locked`, `ruff check`,
+  `ruff format --check`, `pytest` on every push and pull request. Actions pinned to exact
+  versions (checkout v7.0.1, setup-uv v10.4.0, uv 0.13.6). GitHub Pages deploy later.
+
 ## 2026-11-26: documentation layout (user)
 
 - `docs/`: only what was found online and in the downloaded files, no references to the project

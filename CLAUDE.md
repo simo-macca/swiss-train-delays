@@ -34,4 +34,7 @@ exploration; no modelling, database or dashboard yet.
 
 Pre-commit hooks (`.pre-commit-config.yaml`): on commit, file hygiene, `ruff check` (no auto-fix),
 `ruff format` and a guard that rejects files under `data/`; on push, `pytest`. If `ruff format` or
-a hygiene hook changes files, the commit stops: re-add the files and commit again. No CI yet.
+a hygiene hook changes files, the commit stops: re-add the files and commit again.
+
+CI (`.github/workflows/ci.yml`): on every push and pull request, `uv sync --locked`, `ruff check`,
+`ruff format --check` and `pytest`. No deploy yet.

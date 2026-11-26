@@ -42,13 +42,16 @@ Checks:
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
 
-Or all hooks at once: `uv run pre-commit run --all-files`.
+Or all hooks at once: `uv run pre-commit run --all-files`. The same checks run on GitHub on every
+push and pull request (`.github/workflows/ci.yml`).
 
 ## Status
 
 | Step | Status | Where |
 |---|---|---|
 | Project setup (uv, ruff, pytest, pre-commit) | done | `pyproject.toml`, `.pre-commit-config.yaml` |
+| CI: lint, format check, tests on GitHub | done | `.github/workflows/ci.yml` |
+| GitHub Pages deploy | later | |
 | First look at both datasets | done | [`docs/files/`](docs/files/) |
 | Region, time zone, delay label decided | done | [`NOTES.md`](NOTES.md) |
 | Ingest one IstDaten day to Parquet (region filter, UTC, label) | done | `src/swiss_train_delays/ingest.py` |
