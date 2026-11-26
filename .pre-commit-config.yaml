@@ -22,6 +22,15 @@ repos:
       - id: ruff-check # lint only, no auto-fix: fix the reported problems yourself
       - id: ruff-format # formats the staged Python files; re-add them and commit again
 
+  # Markdown style (README, docs/, NOTES ...); rules in .markdownlint-cli2.yaml.
+  # --fix corrects what it can (spacing, list markers, ...) and the commit stops so you can
+  # review and re-add the files; problems it can't fix are reported.
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.24.2
+    hooks:
+      - id: markdownlint-cli2
+        args: [--fix]
+
   - repo: local
     hooks:
       - id: no-data-files

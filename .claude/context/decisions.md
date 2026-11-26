@@ -2,6 +2,11 @@
 
 Newest first.
 
+## 2026-11-26: Markdown style (user)
+
+- One paragraph or list item per line in every Markdown file; no wrapping at a fixed width.
+- `markdownlint-cli2` v0.24.2 in pre-commit with `--fix` (corrects what it can) and in CI (`uv run pre-commit run markdownlint-cli2 --all-files`, fails on any change). Config `.markdownlint-cli2.yaml`: all default rules, MD013 (line length) off, styles pinned (ATX headings, `-` bullets, 2-space nesting, fenced code with backticks, `*` emphasis, `**` strong), duplicate headings allowed in different sections.
+
 ## 2026-11-26: night S-Bahn (user)
 
 - The region filter keeps categories `S` and `SN` (`ingest.SBAHN_CATEGORIES`): the Zürich night S-Bahn of weekend nights is part of the network.

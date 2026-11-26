@@ -24,7 +24,7 @@ uv sync
 uv run pre-commit install
 ```
 
-The second command installs git hooks (see `.pre-commit-config.yaml`): every commit runs ruff and some file checks and refuses files under `data/`; every push runs the tests.
+The second command installs git hooks (see `.pre-commit-config.yaml`): every commit runs ruff, a Markdown style check (markdownlint, which also fixes what it can) and some file checks and refuses files under `data/`; every push runs the tests. When a hook changes a file, the commit stops: review the change, add the file again and commit.
 
 ## Usage
 
@@ -37,17 +37,17 @@ uv run python -m swiss_train_delays.ingest data/raw/2026-11-24_istdaten.csv
 Checks:
 
 ```bash
-uv run ruff check . && uv run ruff format --check . && uv run pytest
+uv run ruff check . && uv run ruff format --check . && uv run pre-commit run markdownlint-cli2 --all-files && uv run pytest
 ```
 
-Or all hooks at once: `uv run pre-commit run --all-files`. The same checks run on GitHub on every push and pull request (`.github/workflows/ci.yml`).
+Or all hooks at once: `uv run pre-commit run --all-files`. On GitHub, every push and pull request runs the four checks above (`.github/workflows/ci.yml`); there, a fix markdownlint would make fails the run instead of being committed.
 
 ## Status
 
 | Step | Status | Where |
 | --- | --- | --- |
 | Project setup (uv, ruff, pytest, pre-commit) | done | `pyproject.toml`, `.pre-commit-config.yaml` |
-| CI: lint, format check, tests on GitHub | done | `.github/workflows/ci.yml` |
+| CI: lint, format check, Markdown lint, tests on GitHub | done | `.github/workflows/ci.yml` |
 | GitHub Pages deploy | later | |
 | First look at both datasets | done | [`docs/files/`](docs/files/) |
 | Region, time zone, delay label decided | done | [`NOTES.md`](NOTES.md) |
