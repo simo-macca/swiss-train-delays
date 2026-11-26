@@ -4,7 +4,7 @@ Newest first.
 
 ## 2026-11-26: night S-Bahn (user)
 
-- The region filter keeps categories `S` and `SN` (`ingest.SBAHN_CATEGORIES`): the Zürich night  S-Bahn of weekend nights is part of the network.
+- The region filter keeps categories `S` and `SN` (`ingest.SBAHN_CATEGORIES`): the Zürich night S-Bahn of weekend nights is part of the network.
 
 ## 2026-11-26: CI (user)
 
@@ -34,6 +34,5 @@ Newest first.
 ## 2026-11-25: project setup
 
 - uv + `pyproject.toml`, src layout, package `swiss_train_delays`.
-- Runtime deps: polars, duckdb. Dev deps: jupyter, ruff, pytest (pytest added for the tests);
-  pre-commit added later the same day.
+- Runtime deps: polars, duckdb. Dev deps: jupyter, ruff, pytest (pytest added for the tests); pre-commit added later the same day.
 - Region filter for ingest is a proposal pending the user's decision (see `NOTES.md`); superseded by the region decision above.

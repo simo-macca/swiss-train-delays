@@ -17,19 +17,13 @@ There are three ways, from simplest to most robust.
 
 Every daily file has a fixed URL on the dataset page:
 
-```
+```text
 https://data.opentransportdata.swiss/dataset/2091d9b2-8012-4d70-bf90-214ee6a9b458/resource/<resource-uuid>/download/<YYYY-MM-DD>_istdaten.csv
 ```
 
-- `2091d9b2-...` is the dataset (`ist-daten-v2`); `<resource-uuid>` is different for every day
-  and can't be derived from the date. Look it up on the dataset page
-  (<https://data.opentransportdata.swiss/dataset/ist-daten-v2>, which on 2026-11-25 linked
-  50 daily files) or with the CKAN API (section 2).
-- Tried: the URL answers with `302` to a signed storage URL that expires after 60 seconds, so
-  follow redirects (`curl -L`) and start the download right away. No key needed. A `HEAD`
-  request on the signed URL gets `403`; use `GET`.
-- File data needs no registration (terms of use, section 2). The limits page lists no limit for
-  file downloads.
+- `2091d9b2-...` is the dataset (`ist-daten-v2`); `<resource-uuid>` is different for every day and can't be derived from the date. Look it up on the dataset page (<https://data.opentransportdata.swiss/dataset/ist-daten-v2>, which on 2026-11-25 linked 50 daily files) or with the CKAN API (section 2).
+- Tried: the URL answers with `302` to a signed storage URL that expires after 60 seconds, so follow redirects (`curl -L`) and start the download right away. No key needed. A `HEAD` request on the signed URL gets `403`; use `GET`.
+- File data needs no registration (terms of use, section 2). The limits page lists no limit for file downloads.
 
 ```bash
 curl -L -A "my-client" -o 2026-11-24_istdaten.csv \
@@ -38,30 +32,22 @@ curl -L -A "my-client" -o 2026-11-24_istdaten.csv \
 
 ## 2. CKAN API (needs a key)
 
-CKAN is the catalogue software behind data.opentransportdata.swiss. Its API returns the metadata
-of a dataset as JSON, including the download URL of every daily file.
+CKAN is the catalogue software behind data.opentransportdata.swiss. Its API returns the metadata of a dataset as JSON, including the download URL of every daily file.
 
 - Base URL: `https://api.opentransportdata.swiss/ckan-api/`
-- `package_show?id=ist-daten-v2`: dataset metadata; `result.resources` is the list of files,
-  each with `name` (`2026-11-24_IstDaten.csv`) and `url` (the download URL from section 1).
+- `package_show?id=ist-daten-v2`: dataset metadata; `result.resources` is the list of files, each with `name` (`2026-11-24_IstDaten.csv`) and `url` (the download URL from section 1).
 - `package_list`: names of all datasets.
 - Metadata of all datasets also as DCAT: <https://data.opentransportdata.swiss/catalog.xml>.
-- Auth: header `Authorization: Bearer <key>`. Tried without a key: `401`. The standard CKAN path
-  `https://data.opentransportdata.swiss/api/3/action/...` answered `403`.
-- Limits: 50 requests per minute and 20,000 per day per key. The cookbook asks to use it for
-  occasional queries, not frequent full scans.
+- Auth: header `Authorization: Bearer <key>`. Tried without a key: `401`. The standard CKAN path `https://data.opentransportdata.swiss/api/3/action/...` answered `403`.
+- Limits: 50 requests per minute and 20,000 per day per key. The cookbook asks to use it for occasional queries, not frequent full scans.
 
 ### Getting a key
 
-1. Register at <https://api-manager.opentransportdata.swiss/> (email, name, password with at
-   least 12 characters, a number and a special character).
-2. Create an application, pick the API ("CKAN"), "access with this plan", add it to the app.
-   One key per API.
-3. Keep the key secret: store it in an environment variable or a git-ignored `.env` file, never
-   in code.
+1. Register at <https://api-manager.opentransportdata.swiss/> (email, name, password with at least 12 characters, a number and a special character).
+2. Create an application, pick the API ("CKAN"), "access with this plan", add it to the app. One key per API.
+3. Keep the key secret: store it in an environment variable or a git-ignored `.env` file, never in code.
 
-Every request should also send a `User-Agent` (any value), allow redirects and may send
-`Accept-Encoding: gzip, br, deflate`.
+Every request should also send a `User-Agent` (any value), allow redirects and may send `Accept-Encoding: gzip, br, deflate`.
 
 ```bash
 curl -L -A "my-client" -H "Authorization: Bearer $OTD_CKAN_KEY" \
@@ -72,17 +58,13 @@ curl -L -A "my-client" -H "Authorization: Bearer $OTD_CKAN_KEY" \
 
 Older days are bundled per month as ZIP files:
 
-```
+```text
 https://archive.opentransportdata.swiss/istdaten/<year>/ist-daten-v2-<year>-<month>.zip
 ```
 
-- The archive page loads its listing from `https://archive.opentransportdata.swiss/istdaten.php`
-  (HTML with links and sizes).
-- v2 archives start with `ist-daten-v2-2025-07.zip`; for 2025 there are also v1 archives
-  (`ist-daten-2025-01.zip` ...), and the oldest are `2018/18_01.zip` and
-  `2016+2017/16+17-unvollstaendig.zip` ("incomplete").
-- Size: `ist-daten-v2-2026-10.zip` is 1.45 GB; unzipped that is roughly 30 daily CSVs of
-  ~670 MB, about 20 GB. Extract one day at a time (`unzip <zip> <file>`) if disk space is short.
+- The archive page loads its listing from `https://archive.opentransportdata.swiss/istdaten.php` (HTML with links and sizes).
+- v2 archives start with `ist-daten-v2-2025-07.zip`; for 2025 there are also v1 archives (`ist-daten-2025-01.zip` ...), and the oldest are `2018/18_01.zip` and `2016+2017/16+17-unvollstaendig.zip` ("incomplete").
+- Size: `ist-daten-v2-2026-10.zip` is 1.45 GB; unzipped that is roughly 30 daily CSVs of ~670 MB, about 20 GB. Extract one day at a time (`unzip <zip> <file>`) if disk space is short.
 
 ## Example in Python (standard library only, untested)
 

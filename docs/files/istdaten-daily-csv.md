@@ -1,40 +1,25 @@
 # File type: IstDaten daily CSV
 
-The structure and logic of one daily IstDaten v2 file (`<YYYY-MM-DD>_istdaten.csv`), as found
-when inspecting real files: six consecutive days, 20 to 25 November 2026 (Friday to Wednesday).
-Dataset background (what the columns mean, status values, licence):
-[../data/istdaten.md](../data/istdaten.md). Numbers are ranges over these six days and only give
-the order of magnitude.
+The structure and logic of one daily IstDaten v2 file (`<YYYY-MM-DD>_istdaten.csv`), as found when inspecting real files: six consecutive days, 20 to 25 November 2026 (Friday to Wednesday). Dataset background (what the columns mean, status values, licence): [../data/istdaten.md](../data/istdaten.md). Numbers are ranges over these six days and only give the order of magnitude.
 
 ## Format
 
-- UTF-8, `;`-separated, no quoting, LF line endings, one header line, 22 columns. The header was
-  identical on all days.
-- Large: a weekday is ~660-690 MB with ~2.6 million rows and ~155,000 journeys; a Saturday
-  ~550 MB / 2.1 million rows, a Sunday ~430 MB / 1.7 million rows. Read it lazily or in a database
-  engine, not all at once into memory.
-- Every value is text in the file. Let a reader infer types and it will guess `BPUIC` as an
-  integer from the first rows, then fail on foreign IDs like `1300142LUINO1` further down: read
-  all columns as text and convert explicitly.
+- UTF-8, `;`-separated, no quoting, LF line endings, one header line, 22 columns. The header was identical on all days.
+- Large: a weekday is ~660-690 MB with ~2.6 million rows and ~155,000 journeys; a Saturday ~550 MB / 2.1 million rows, a Sunday ~430 MB / 1.7 million rows. Read it lazily or in a database engine, not all at once into memory.
+- Every value is text in the file. Let a reader infer types and it will guess `BPUIC` as an integer from the first rows, then fail on foreign IDs like `1300142LUINO1` further down: read all columns as text and convert explicitly.
 
 ## Logic of the rows
 
-- One row = one stop of one journey. A journey is all rows with the same `FAHRT_BEZEICHNER`
-  (unique only together with `BETRIEBSTAG`).
+- One row = one stop of one journey. A journey is all rows with the same `FAHRT_BEZEICHNER` (unique only together with `BETRIEBSTAG`).
 - A file holds a single operating day: `BETRIEBSTAG` has one value.
-- First stop of a journey: no arrival (`ANKUNFTSZEIT`, `AN_PROGNOSE`, `AN_PROGNOSE_STATUS`
-  empty). Last stop: no departure. That is why ~6% of the time values are empty. This holds for
-  all but at most ~170 rows per day; a few journeys have a single stop.
-- All modes are in the same file. Rows per mode: bus ~80-83% (`Bus` and `BUS` together), tram ~10%,
-  train ~7% on weekdays (~8% on Saturday, ~10% on Sunday, when fewer buses run), plus metro, rack railway (`Zahnradbahn`) and boat
-  (`Schiff`) well under 1%.
-- Foreign stops are included (e.g. German regional trains); Swiss stops (code starting with
-  `85`) are ~98.5% of the rows.
+- First stop of a journey: no arrival (`ANKUNFTSZEIT`, `AN_PROGNOSE`, `AN_PROGNOSE_STATUS` empty). Last stop: no departure. That is why ~6% of the time values are empty. This holds for all but at most ~170 rows per day; a few journeys have a single stop.
+- All modes are in the same file. Rows per mode: bus ~80-83% (`Bus` and `BUS` together), tram ~10%, train ~7% on weekdays (~8% on Saturday, ~10% on Sunday, when fewer buses run), plus metro, rack railway (`Zahnradbahn`) and boat (`Schiff`) well under 1%.
+- Foreign stops are included (e.g. German regional trains); Swiss stops (code starting with `85`) are ~98.5% of the rows.
 
 ## Columns and their values
 
 | Column | Empty | Values |
-|---|---|---|
+| --- | --- | --- |
 | `BETRIEBSTAG` | never | `DD.MM.YYYY`, one value per file |
 | `FAHRT_BEZEICHNER` | never | several formats: `ch:1:sjyid:...` (more than half of the rows), `85:801:...`, `80:07____:3280:000`, ... |
 | `BETREIBER_ID` / `_ABK` / `_NAME` | never | ~145-150 operators, Swiss and foreign (`85:...`, `80:...`) |
@@ -51,39 +36,21 @@ the order of magnitude.
 | `AN_PROGNOSE_STATUS`, `AB_PROGNOSE_STATUS` | first / last stop | `REAL`, `PROGNOSE`, `GESCHAETZT`, `UNBEKANNT` |
 | `SLOID` | ~2% | `ch:1:sloid:<number>[:<area>:<platform>]` |
 
-Status shares (arrivals): `REAL` ~88-90%, `PROGNOSE` ~3-4%, `GESCHAETZT` ~1%, `UNBEKANNT`
-~1%, empty ~6% (first stops). For trains at Swiss stops `REAL` is higher (~93-96%, lowest on
-the weekend).
+Status shares (arrivals): `REAL` ~88-90%, `PROGNOSE` ~3-4%, `GESCHAETZT` ~1%, `UNBEKANNT` ~1%, empty ~6% (first stops). For trains at Swiss stops `REAL` is higher (~93-96%, lowest on the weekend).
 
 ## Things to watch out for
 
 - **Spelling variants:** `Bus` and `BUS` are the same mode.
-- **Unexpected mode:** the Forchbahn (S18 near Zürich) is reported as `PRODUKT_ID = Tram` with
-  line `18`, not as a train.
-- **Ambiguous line numbers:** `S5`, `S11`, ... exist in several regional S-Bahn networks; a line
-  name alone doesn't identify a network.
-- **Stop IDs:** 9-digit `BPUIC` is the 7-digit stop code plus 2 digits for the platform. ~80% of
-  the rows use 9 digits, ~20% 7 digits, a few hundred at most other formats; trains always use
-  7-digit codes. The dataset allows a SLOID in `BPUIC`, but it didn't occur on any of the six
-  days; SLOIDs were only in the `SLOID` column.
-- **Times outside the operating day:** the time columns carry the calendar date. A file contains
-  times from the previous evening (night and international trains) to the next morning.
-- **No time zone** in the time strings; the daily rhythm fits Swiss local time. On weekdays
-  there is a night break ~01:00-05:00 and peaks around 07:00 and 17:00. On weekend nights
-  (Friday to Saturday, Saturday to Sunday) night services run through the night, and Saturday
-  and Sunday have no morning or evening peak.
-- **Cancellations** are per stop: a journey can be fully or partly cancelled. What a cancelled
-  stop looks like depends on the mode:
+- **Unexpected mode:** the Forchbahn (S18 near Zürich) is reported as `PRODUKT_ID = Tram` with line `18`, not as a train.
+- **Ambiguous line numbers:** `S5`, `S11`, ... exist in several regional S-Bahn networks; a line name alone doesn't identify a network.
+- **Stop IDs:** 9-digit `BPUIC` is the 7-digit stop code plus 2 digits for the platform. ~80% of the rows use 9 digits, ~20% 7 digits, a few hundred at most other formats; trains always use 7-digit codes. The dataset allows a SLOID in `BPUIC`, but it didn't occur on any of the six days; SLOIDs were only in the `SLOID` column.
+- **Times outside the operating day:** the time columns carry the calendar date. A file contains times from the previous evening (night and international trains) to the next morning.
+- **No time zone** in the time strings; the daily rhythm fits Swiss local time. On weekdays there is a night break ~01:00-05:00 and peaks around 07:00 and 17:00. On weekend nights (Friday to Saturday, Saturday to Sunday) night services run through the night, and Saturday and Sunday have no morning or evening peak.
+- **Cancellations** are per stop: a journey can be fully or partly cancelled. What a cancelled stop looks like depends on the mode:
   - trains: always status `UNBEKANNT` and no actual time;
-  - bus and tram: usually status `PROGNOSE` (sometimes `REAL`), and about half of them still
-    have an actual time.
+  - bus and tram: usually status `PROGNOSE` (sometimes `REAL`), and about half of them still have an actual time.
 
-  A few cancelled SBB train rows per day (0-12) have no scheduled arrival or departure and no
-  `LINIEN_TEXT` / `VERKEHRSMITTEL_TEXT`.
-- **Precision:** scheduled times have minutes, actual times seconds, so a train 30 s after its
-  scheduled minute is already 0.5 min "late".
-- **Data errors** occur every day, often on the same lines: actual times dated one day off
-  (delay of about -1440 min, ~11-17 train arrivals per day) and arrivals tens of minutes before
-  schedule (~40-110 train arrivals per day more than 10 min early). Check delay ranges before
-  using them. The largest real delay of a day was 80 min to 3 hours.
+  A few cancelled SBB train rows per day (0-12) have no scheduled arrival or departure and no `LINIEN_TEXT` / `VERKEHRSMITTEL_TEXT`.
+- **Precision:** scheduled times have minutes, actual times seconds, so a train 30 s after its scheduled minute is already 0.5 min "late".
+- **Data errors** occur every day, often on the same lines: actual times dated one day off (delay of about -1440 min, ~11-17 train arrivals per day) and arrivals tens of minutes before schedule (~40-110 train arrivals per day more than 10 min early). Check delay ranges before using them. The largest real delay of a day was 80 min to 3 hours.
 - **Missing journeys:** a journey without any real-time data is not in the file at all.

@@ -2,7 +2,7 @@
 
 ## Data flow
 
-```
+```text
 data/raw/<day>_istdaten.csv  --ingest.py-->  data/processed/<csv stem>_zurich_sbahn.parquet
 data/raw/ogd-smn_sma_h_recent.csv  (not processed yet)
 ```

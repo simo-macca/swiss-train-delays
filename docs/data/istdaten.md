@@ -1,38 +1,29 @@
 # IstDaten (actual data v2), opentransportdata.swiss
 
-The scheduled and actual (or last forecast) times of every stop of every public transport journey
-in Switzerland, one CSV per operating day.
+The scheduled and actual (or last forecast) times of every stop of every public transport journey in Switzerland, one CSV per operating day.
 
 Sources (read 2026-11-25):
 
 - Dataset page: <https://data.opentransportdata.swiss/dataset/ist-daten-v2>
-- Cookbook (column reference, mostly in German):
-  <https://opentransportdata.swiss/en/cookbook/actual-data/>
+- Cookbook (column reference, mostly in German): <https://opentransportdata.swiss/en/cookbook/actual-data/>
 - Archive of older months: <https://archive.opentransportdata.swiss/actual_data_archive.htm>
 - Terms of use: <https://opentransportdata.swiss/en/terms-of-use/>
 
-How to download it: [../api/opentransportdata-downloads.md](../api/opentransportdata-downloads.md).
-Structure of a daily file as found in practice:
-[../files/istdaten-daily-csv.md](../files/istdaten-daily-csv.md).
+How to download it: [../api/opentransportdata-downloads.md](../api/opentransportdata-downloads.md). Structure of a daily file as found in practice: [../files/istdaten-daily-csv.md](../files/istdaten-daily-csv.md).
 
 ## The dataset
 
 - Publisher "Echtzeitdaten – CUS", organisation Geschäftsstelle SKI, contact `opendata@sbb.ch`.
-- Version 2 since July 2025 (the cookbook says 13 July 2025, the dataset record was created
-  28 July 2025). Compared with v1 it also contains foreign stops (BPUIC not starting with `85`)
-  and stops whose BPUIC is a SLOID.
-- One file per operating day, named `YYYY-MM-DD_IstDaten.csv` (the download URL uses lowercase
-  `_istdaten.csv`). The dataset page lists about the last 50 days; older days are in monthly ZIP
-  archives. How long a daily file stays on the dataset page is not documented.
+- Version 2 since July 2025 (the cookbook says 13 July 2025, the dataset record was created 28 July 2025). Compared with v1 it also contains foreign stops (BPUIC not starting with `85`) and stops whose BPUIC is a SLOID.
+- One file per operating day, named `YYYY-MM-DD_IstDaten.csv` (the download URL uses lowercase `_istdaten.csv`). The dataset page lists about the last 50 days; older days are in monthly ZIP archives. How long a daily file stays on the dataset page is not documented.
 - Not documented: the time the daily file is published, the delimiter and the encoding.
 
 ## Columns
 
-One row per stop of a journey; the journey is the set of rows with the same `FAHRT_BEZEICHNER`
-on the same `BETRIEBSTAG`.
+One row per stop of a journey; the journey is the set of rows with the same `FAHRT_BEZEICHNER` on the same `BETRIEBSTAG`.
 
 | Column | Translation | Type | Meaning |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `BETRIEBSTAG` | operating day | `DD.MM.YYYY` | operating day of the journey |
 | `FAHRT_BEZEICHNER` | journey identifier | string | journey ID, e.g. `ch:1:sjyid:100060:SKI-280` (Swiss Journey ID, unique only together with the operating day) or older formats like `85:81:20920:001` |
 | `BETREIBER_ID` | operator ID | string | country code + business organisation number, e.g. `85:81` |
@@ -65,36 +56,27 @@ From the cookbook (VDV 454 semantics):
 - `REAL`: the measured time at a stop already passed.
 - `PROGNOSE`: a forecast; an empty status also means `PROGNOSE`.
 - `GESCHAETZT`: estimated, because the real time was not available.
-- `UNBEKANNT`: no forecast or actual time known for this stop or any earlier stop. With empty
-  times it means the data could not be transmitted.
+- `UNBEKANNT`: no forecast or actual time known for this stop or any earlier stop. With empty times it means the data could not be transmitted.
 
-The cookbook warns that the analyses must be read knowing that the file contains "not real actual
-data, but rather the last known forecast or even only the scheduled data".
+The cookbook warns that the analyses must be read knowing that the file contains "not real actual data, but rather the last known forecast or even only the scheduled data".
 
 ## Stop IDs (BPUIC and SLOID)
 
 - 7 digits: country code (`85` = Switzerland) + 5-digit stop code, e.g. `8506038`.
-- 9 digits: the 7-digit code + 2 digits for the platform or stop edge, e.g. `850300002`. The
-  meaning of digits 8 and 9 is not publicly documented.
+- 9 digits: the 7-digit code + 2 digits for the platform or stop edge, e.g. `850300002`. The meaning of digits 8 and 9 is not publicly documented.
 - SLOID (15+ characters), e.g. `ch:1:sloid:77990:0:01`.
 
 ## Times and operating day
 
 - No time zone is documented.
-- The time columns carry the calendar date of the stop, which can differ from the operating day:
-  a journey of operating day 02.11 can have times on 03.11 after midnight (cookbook example).
+- The time columns carry the calendar date of the stop, which can differ from the operating day: a journey of operating day 02.11 can have times on 03.11 after midnight (cookbook example).
 
 ## Known gaps
 
-- Journeys without any real-time data are missing from the file entirely ("Wenn keine
-  Echtzeitinformationen vorhanden waren, so fehlt die entsprechende Fahrt."). Counting them needs
-  the planned timetable (GTFS, see [../api/gtfs-realtime.md](../api/gtfs-realtime.md)).
+- Journeys without any real-time data are missing from the file entirely ("Wenn keine Echtzeitinformationen vorhanden waren, so fehlt die entsprechende Fahrt."). Counting them needs the planned timetable (GTFS, see [../api/gtfs-realtime.md](../api/gtfs-realtime.md)).
 - Journeys crossing the border are cut, so some have a single stop.
-- Departures at some stops are computed from the arrival plus a dwell time; departure before
-  arrival and similar anomalies are explained case by case in the cookbook.
+- Departures at some stops are computed from the arrival plus a dwell time; departure before arrival and similar anomalies are explained case by case in the cookbook.
 
 ## Licence and attribution
 
-The opentransportdata.swiss terms of use (no named licence like CC BY). File data needs no
-registration. Publications and analyses must cite **opentransportdata.swiss** as the source of the
-raw data, and processed data must be published under the user's own name. No warranty.
+The opentransportdata.swiss terms of use (no named licence like CC BY). File data needs no registration. Publications and analyses must cite **opentransportdata.swiss** as the source of the raw data, and processed data must be published under the user's own name. No warranty.

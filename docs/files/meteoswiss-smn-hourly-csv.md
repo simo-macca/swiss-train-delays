@@ -1,34 +1,24 @@
 # File type: MeteoSwiss station CSV, hourly
 
-The structure and logic of an hourly SwissMetNet station file
-(`ogd-smn_<station>_h_<period>.csv`, e.g. `ogd-smn_sma_h_recent.csv`), as found when inspecting
-real files. Dataset background (granularities, periods, update times, licence):
-[../data/meteoswiss-weather.md](../data/meteoswiss-weather.md).
+The structure and logic of an hourly SwissMetNet station file (`ogd-smn_<station>_h_<period>.csv`, e.g. `ogd-smn_sma_h_recent.csv`), as found when inspecting real files. Dataset background (granularities, periods, update times, licence): [../data/meteoswiss-weather.md](../data/meteoswiss-weather.md).
 
 ## Format
 
-- `;`-separated, CRLF line endings, one header line. Documented as Windows-1252; the SMA file
-  inspected was plain ASCII.
+- `;`-separated, CRLF line endings, one header line. Documented as Windows-1252; the SMA file inspected was plain ASCII.
 - Small: one row per hour, so a full year is ~8,760 rows and about 1.2 MB.
-- Empty field = missing value. In the SMA file inspected, the hours were continuous, without
-  gaps (the row exists even when values are missing).
-- 36 columns: `station_abbr`, `reference_timestamp` and 34 parameters. The header was identical
-  for the stations checked (SMA, ABO, KLO, BER); parameters a station doesn't measure are empty
-  columns.
+- Empty field = missing value. In the SMA file inspected, the hours were continuous, without gaps (the row exists even when values are missing).
+- 36 columns: `station_abbr`, `reference_timestamp` and 34 parameters. The header was identical for the stations checked (SMA, ABO, KLO, BER); parameters a station doesn't measure are empty columns.
 
 ## Time stamp
 
-`reference_timestamp` is `dd.mm.yyyy HH:MM` in **UTC** and marks the **end** of the hour:
-`24.11.2026 08:00` covers 07:10-08:00 UTC, i.e. 08:10-09:00 Swiss winter time (CET = UTC+1;
-summer time CEST = UTC+2). A Swiss calendar day in winter is covered by the stamps `00:00` to
-`23:00` UTC of the same date.
+`reference_timestamp` is `dd.mm.yyyy HH:MM` in **UTC** and marks the **end** of the hour: `24.11.2026 08:00` covers 07:10-08:00 UTC, i.e. 08:10-09:00 Swiss winter time (CET = UTC+1; summer time CEST = UTC+2). A Swiss calendar day in winter is covered by the stamps `00:00` to `23:00` UTC of the same date.
 
 ## Columns
 
 Meaning and unit from `ogd-smn_meta_parameters.csv`.
 
 | Column | Meaning | Unit |
-|---|---|---|
+| --- | --- | --- |
 | `station_abbr` | station abbreviation, e.g. `SMA` | |
 | `reference_timestamp` | end of the hour, UTC | |
 | `tre200h0` | air temperature 2 m above ground, hourly mean | °C |
@@ -66,19 +56,11 @@ Meaning and unit from `ogd-smn_meta_parameters.csv`.
 | `tso010hs` | soil temperature at 10 cm depth, current value | °C |
 | `tso020hs` | soil temperature at 20 cm depth, current value | °C |
 
-Wind speed and gusts appear twice, in m/s (`fkl...`) and km/h (`fu3...`), with the same
-information.
+Wind speed and gusts appear twice, in m/s (`fkl...`) and km/h (`fu3...`), with the same information.
 
 ## Things to watch out for
 
-- **Empty columns depend on the station.** At SMA (Zürich / Fluntern) nine are always empty:
-  `ppz700h0`, `ppz850h0`, `fve010h0`, `olo000h0`, `osr000h0`, `ods000h0`, `tso005hs`,
-  `tso010hs`, `tso020hs`. Check the data inventory (`ogd-smn_meta_datainventory.csv`) for other
-  stations.
-- **Single missing hours** occur in otherwise complete columns (e.g. a few hours of wind or snow
-  depth), so don't assume a column without gaps.
-- **UTC vs local time:** join with data in Swiss local time only after converting, and remember
-  the stamp is the end of the hour.
-- **Number formats differ by column:** in the SMA file sunshine minutes, snow depth, wind
-  direction, foehn index and radiation are written as integers, the others with decimals
-  (`parameter_decimals` / `parameter_datatype` in the parameter list).
+- **Empty columns depend on the station.** At SMA (Zürich / Fluntern) nine are always empty: `ppz700h0`, `ppz850h0`, `fve010h0`, `olo000h0`, `osr000h0`, `ods000h0`, `tso005hs`, `tso010hs`, `tso020hs`. Check the data inventory (`ogd-smn_meta_datainventory.csv`) for other stations.
+- **Single missing hours** occur in otherwise complete columns (e.g. a few hours of wind or snow depth), so don't assume a column without gaps.
+- **UTC vs local time:** join with data in Swiss local time only after converting, and remember the stamp is the end of the hour.
+- **Number formats differ by column:** in the SMA file sunshine minutes, snow depth, wind direction, foehn index and radiation are written as integers, the others with decimals (`parameter_decimals` / `parameter_datatype` in the parameter list).
