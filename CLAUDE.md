@@ -17,13 +17,14 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - `uv run ruff check .` and `uv run ruff format --check .`: read-only checks (always allowed)
 - `uv run pre-commit run markdownlint-cli2 --all-files`: Markdown style check; the hook runs with `--fix`, so it also corrects what it can (like `ruff format`, only at the end before pushing)
 - `uv run ruff format .`: formatter, only at the end before pushing (the `ruff-format` hook also formats the staged files on each commit)
-- `uv run python -m swiss_train_delays.ingest <csv>` or `... --all` (every `*_istdaten.csv` in `data/raw/`): writes Parquet to `data/processed/`
+- `uv run python -m swiss_train_delays {trains|weather} <csv>`, `... {trains|weather} --all` or `... all`: raw files in `data/raw/trains/` and `data/raw/weather/` to Parquet in `data/processed/trains/` and `data/processed/weather/`
 
 ## Must not break
 
 - Never commit anything under `data/`; never load a full IstDaten CSV (~670 MB) eagerly or into pandas. Use Polars lazy scans or DuckDB.
 - Tests use tiny hand-made fixtures in `tests/fixtures/`, never the real files.
 - Data questions (region filter, time zones, ID formats) are the user's decisions: record them in `NOTES.md` and ask, don't guess.
+- Raw files go to `data/raw/<dataset>/`, output to `data/processed/<dataset>/` (`trains`, `weather`).
 - A new type of data file (not every new download) gets a generic description in `docs/files/`.
 - Markdown: one paragraph or list item per line; break a line only where the structure needs it, never because of a length limit.
 

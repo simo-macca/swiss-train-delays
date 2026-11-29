@@ -5,7 +5,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from swiss_train_delays.ingest import (
+from swiss_train_delays.trains import (
     filter_zurich_sbahn,
     ingest,
     ingest_all,
@@ -14,7 +14,7 @@ from swiss_train_delays.ingest import (
     read_istdaten,
 )
 
-SAMPLE = Path(__file__).parent / "fixtures" / "istdaten_sample.csv"
+SAMPLE = Path(__file__).parent / "fixtures" / "trains_sample.csv"
 
 
 def s12(df: pl.DataFrame) -> pl.DataFrame:
@@ -53,7 +53,7 @@ def test_filter_keeps_swiss_stops_of_sbahn_journeys_through_zurich():
 
 def test_ingest_writes_typed_parquet(tmp_path):
     out_path = ingest(SAMPLE, tmp_path)
-    assert out_path == tmp_path / "istdaten_sample_zurich_sbahn.parquet"
+    assert out_path == tmp_path / "trains_sample.parquet"
 
     df = pl.read_parquet(out_path)
     assert df.columns[:3] == ["operating_day", "journey_id", "stop_id"]
@@ -112,8 +112,8 @@ def test_ingest_all_processes_only_daily_istdaten_files(tmp_path):
     out = ingest_all(raw, tmp_path / "out")
     # The weather file is skipped; files are processed in date order
     assert [p.name for p in out] == [
-        "2026-11-24_IstDaten_zurich_sbahn.parquet",
-        "2026-11-25_istdaten_zurich_sbahn.parquet",
+        "2026-11-24.parquet",  # named after the day
+        "2026-11-25.parquet",
     ]
     assert all(pl.read_parquet(p).height > 0 for p in out)
 

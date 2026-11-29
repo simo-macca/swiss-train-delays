@@ -2,6 +2,24 @@
 
 Newest first.
 
+## 2026-11-29: raw files per dataset (user)
+
+- Raw files moved to `data/raw/trains/` and `data/raw/weather/`, mirroring `data/processed/<dataset>/`. `--raw-dir` is the root; `--all` / `all` look in `<raw-dir>/<dataset>/`.
+
+## 2026-11-29: one module per dataset, one command (user)
+
+- Renamed `ingest.py` -> `trains.py` (tests `test_trains.py`, fixture `trains_sample.csv`) so trains and weather have the same structure.
+- One command with subcommands (`python -m swiss_train_delays trains|weather|all`) in `cli.py` instead of a command per module.
+- Shared code in `common.py` (folders, file lookup, writing Parquet, printing tables); dataset constants stay in their module.
+- Output in one folder per dataset: `data/processed/trains/<day>.parquet`, `data/processed/weather/<station>_h_<period>.parquet`, so a whole dataset can be read with one glob.
+
+## 2026-11-29: weather to Parquet (user)
+
+- `weather.py` cleans hourly station CSVs like `ingest.py` does for trains: all columns read as strings and cast explicitly, English column names (with the unit as suffix), UTC times, Parquet in `data/processed/`.
+- All 34 parameters are kept, also the ones empty at SMA: which ones are empty depends on the station.
+- The UTC stamp marks the end of the hour, so each row gets `interval_start` (stamp - 1 h) and `interval_end`; a train time t joins the row with `interval_start <= t < interval_end`.
+- Read eagerly (`pl.read_csv`, Windows-1252): the files are ~1 MB per station and year, and Polars' lazy CSV reader only supports UTF-8.
+
 ## 2026-11-26: Markdown style (user)
 
 - One paragraph or list item per line in every Markdown file; no wrapping at a fixed width.
@@ -9,7 +27,7 @@ Newest first.
 
 ## 2026-11-26: night S-Bahn (user)
 
-- The region filter keeps categories `S` and `SN` (`ingest.SBAHN_CATEGORIES`): the Zürich night S-Bahn of weekend nights is part of the network.
+- The region filter keeps categories `S` and `SN` (`trains.SBAHN_CATEGORIES`, then in `ingest.py`): the Zürich night S-Bahn of weekend nights is part of the network.
 
 ## 2026-11-26: CI (user)
 

@@ -8,12 +8,12 @@ Current stage: project setup and a first look at the data. No modelling yet.
 
 | Dataset | Source | Used file |
 | --- | --- | --- |
-| Actual data v2 ("Ist-Daten"): scheduled and actual times of every stop of every public transport journey in Switzerland, one CSV per day | [opentransportdata.swiss dataset](https://data.opentransportdata.swiss/dataset/ist-daten-v2), [cookbook](https://opentransportdata.swiss/en/cookbook/actual-data/) | `data/raw/2026-11-24_istdaten.csv` |
-| MeteoSwiss SwissMetNet automatic weather stations, hourly values, station SMA (Zürich / Fluntern) | [MeteoSwiss open data docs](https://opendatadocs.meteoswiss.ch/a-data-groundbased/a1-automatic-weather-stations), [parameter list](https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_parameters.csv) | `data/raw/ogd-smn_sma_h_recent.csv` |
+| Actual data v2 ("Ist-Daten"): scheduled and actual times of every stop of every public transport journey in Switzerland, one CSV per day | [opentransportdata.swiss dataset](https://data.opentransportdata.swiss/dataset/ist-daten-v2), [cookbook](https://opentransportdata.swiss/en/cookbook/actual-data/) | `data/raw/trains/2026-11-24_istdaten.csv` |
+| MeteoSwiss SwissMetNet automatic weather stations, hourly values, station SMA (Zürich / Fluntern) | [MeteoSwiss open data docs](https://opendatadocs.meteoswiss.ch/a-data-groundbased/a1-automatic-weather-stations), [parameter list](https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_parameters.csv) | `data/raw/weather/ogd-smn_sma_h_recent.csv` |
 
 Details on both datasets, their download APIs and the structure of their files: [`docs/`](docs/README.md).
 
-Data files are never committed (`data/` is git-ignored). Download them into `data/raw/` by hand.
+Data files are never committed (`data/` is git-ignored). Download them by hand into one folder per dataset: `data/raw/trains/` for the IstDaten files, `data/raw/weather/` for the MeteoSwiss files.
 
 ## Setup
 
@@ -28,19 +28,27 @@ The second command installs git hooks (see `.pre-commit-config.yaml`): every com
 
 ## Usage
 
-Filter one daily IstDaten file to Zurich S-Bahn trains and write Parquet to `data/processed/`:
+One command cleans the raw files into Parquet, per dataset or all at once:
 
 ```bash
-uv run python -m swiss_train_delays.ingest data/raw/2026-11-24_istdaten.csv
+uv run python -m swiss_train_delays all
 ```
-
-Or every daily file in `data/raw/` (`*_istdaten.csv`, one after another; other CSVs like the weather file are skipped):
 
 ```bash
-uv run python -m swiss_train_delays.ingest --all
+uv run python -m swiss_train_delays trains --all
 ```
 
-Both print a summary table, one row per file (rows, journeys, stations, labelled arrivals, share delayed). With `--all` the run stops at the first file that fails; files already written stay. Options: `--raw-dir` (folder for `--all`, default `data/raw`) and `--out-dir` (default `data/processed`).
+```bash
+uv run python -m swiss_train_delays weather data/raw/weather/ogd-smn_sma_h_recent.csv
+```
+
+| Command | Input | Output |
+| --- | --- | --- |
+| `trains <csv>` or `trains --all` | daily IstDaten files `data/raw/trains/<YYYY-MM-DD>_istdaten.csv` | `data/processed/trains/<YYYY-MM-DD>.parquet`: Zurich S-Bahn trains, UTC times, delay label |
+| `weather <csv>` or `weather --all` | hourly station files `data/raw/weather/ogd-smn_<station>_h_<period>.csv` | `data/processed/weather/<station>_h_<period>.parquet`: typed parameters with English names and units, UTC interval of each hour |
+| `all` | both | both |
+
+Other files in these folders are skipped. Each run prints a summary table per dataset: for trains rows, journeys, stations, labelled arrivals and share delayed per day; for weather rows, first and last hour, missing hours and completely empty parameters per file and station. Files are processed one after another, so memory use stays that of one file; the run stops at the first file that fails, files already written stay. Options: `--raw-dir` (input root for `--all` and `all`, default `data/raw`; each dataset has its own subfolder) and `--out-dir` (output root, default `data/processed`; each dataset gets its own subfolder).
 
 Checks:
 
@@ -59,10 +67,12 @@ Or all hooks at once: `uv run pre-commit run --all-files`. On GitHub, every push
 | GitHub Pages deploy | later | |
 | First look at both datasets | done | [`docs/files/`](docs/files/) |
 | Region, time zone, delay label decided | done | [`NOTES.md`](NOTES.md) |
-| Ingest IstDaten days to Parquet (region filter, UTC, label; one file or `--all`) | done | `src/swiss_train_delays/ingest.py` |
+| Ingest IstDaten days to Parquet (region filter, UTC, label; one file or `--all`) | done | `src/swiss_train_delays/trains.py` |
 | Documentation of data sources and APIs | done | [`docs/`](docs/README.md) |
 | Download IstDaten automatically | not started | [`docs/api/opentransportdata-downloads.md`](docs/api/opentransportdata-downloads.md) |
-| Download and parse weather | not started | [`docs/api/meteoswiss-stac.md`](docs/api/meteoswiss-stac.md) |
+| Clean hourly weather to Parquet (types, English names, UTC interval; one file or `--all`) | done | `src/swiss_train_delays/weather.py` |
+| One command for both datasets, output folder per dataset | done | `src/swiss_train_delays/cli.py` |
+| Download weather automatically | not started | [`docs/api/meteoswiss-stac.md`](docs/api/meteoswiss-stac.md) |
 | Join trains with weather (UTC hour) | not started | |
 | Planned timetable / missing journeys | not started | [`docs/api/gtfs-realtime.md`](docs/api/gtfs-realtime.md) |
 | Model, database, dashboard | not started | |
@@ -70,11 +80,11 @@ Or all hooks at once: `uv run pre-commit run --all-files`. On GitHub, every push
 ## Layout
 
 ```text
-data/raw/         downloaded source files (git-ignored)
-data/processed/   Parquet written by the ingest script (git-ignored)
+data/raw/         downloaded source files, trains/ and weather/ (git-ignored)
+data/processed/   Parquet output, trains/ and weather/ (git-ignored)
 docs/             data sources, APIs and file types
 notebooks/        local exploration notebooks (git-ignored)
-src/swiss_train_delays/  Python package (ingest script)
+src/swiss_train_delays/  Python package: trains.py, weather.py, common.py (shared helpers), cli.py (the command)
 tests/            pytest tests with tiny hand-made fixtures
 NOTES.md          decisions and why, open questions, questions and answers
 ```

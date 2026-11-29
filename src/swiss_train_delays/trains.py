@@ -1,11 +1,10 @@
 """Filter daily IstDaten CSVs to Zurich S-Bahn trains and write them as Parquet.
 
-Usage:
-    uv run python -m swiss_train_delays.ingest data/raw/2026-11-24_istdaten.csv
-    uv run python -m swiss_train_delays.ingest --all    # every *_istdaten.csv in data/raw/
+Output: data/processed/trains/<day>.parquet (e.g. 2026-11-24.parquet). Run it through the
+command line in `swiss_train_delays.cli` (`uv run python -m swiss_train_delays trains ...`).
 
-With --all the files are processed one after another, so memory use stays that of one day. The
-run stops at the first file that fails (e.g. a clock-change day); files already written stay.
+ingest_all processes the files one after another, so memory use stays that of one day. It stops
+at the first file that fails (e.g. a clock-change day); files already written stay.
 
 Steps, all on a lazy Polars query (the ~670 MB CSV is never loaded completely):
 
@@ -22,10 +21,15 @@ Steps, all on a lazy Polars query (the ~670 MB CSV is never loaded completely):
    confirmed ("REAL") arrivals at stops that were not cancelled.
 """
 
-import argparse
 from pathlib import Path
 
 import polars as pl
+
+from swiss_train_delays.common import PROCESSED_DIR, find_files, write_parquet
+
+OUT_DIR = PROCESSED_DIR / "trains"
+FILE_SUFFIX = "_istdaten.csv"  # daily files: <YYYY-MM-DD>_istdaten.csv (any case)
+FILE_PATTERN = f"*{FILE_SUFFIX}"  # shown in messages and the command line help
 
 # German source column -> English output column. The output also gets `stop_id` (normalised
 # BPUIC). PRODUKT_ID is dropped: after filtering it is always "Zug" (train).
@@ -180,29 +184,27 @@ def add_delay_label() -> pl.Expr:
     return pl.when(confirmed).then(delay / 60).alias("arr_delay_min")
 
 
-def ingest(csv_path: str | Path, out_dir: str | Path = "data/processed") -> Path:
-    """Filter one daily CSV and write `<csv stem>_zurich_sbahn.parquet` into out_dir."""
-    csv_path, out_dir = Path(csv_path), Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / f"{csv_path.stem}_zurich_sbahn.parquet"
-    clean(filter_zurich_sbahn(read_istdaten(csv_path))).sink_parquet(out_path)
-    return out_path
+def output_name(csv_path: Path) -> str:
+    """`2026-11-24_istdaten.csv` -> `2026-11-24.parquet`; other names keep their stem."""
+    stem = csv_path.name[: -len(FILE_SUFFIX)] if is_daily_csv(csv_path.name) else csv_path.stem
+    return f"{stem}.parquet"
 
 
-def daily_csvs(raw_dir: str | Path) -> list[Path]:
-    """The daily IstDaten files in raw_dir (`*_istdaten.csv`, any case), sorted by name (= date).
+def ingest(csv_path: str | Path, out_dir: str | Path = OUT_DIR) -> Path:
+    """Filter one daily CSV and write it as `<day>.parquet` into out_dir."""
+    csv_path = Path(csv_path)
+    lazy = clean(filter_zurich_sbahn(read_istdaten(csv_path)))
+    return write_parquet(lazy, Path(out_dir) / output_name(csv_path))
 
-    Other CSVs in the folder, like the MeteoSwiss weather file, are not matched.
-    """
-    return sorted(p for p in Path(raw_dir).iterdir() if p.name.lower().endswith("_istdaten.csv"))
+
+def is_daily_csv(name: str) -> bool:
+    """A daily IstDaten file (`*_istdaten.csv`, any case); not e.g. the MeteoSwiss weather file."""
+    return name.lower().endswith(FILE_SUFFIX)
 
 
-def ingest_all(raw_dir: str | Path, out_dir: str | Path = "data/processed") -> list[Path]:
-    """Ingest every daily IstDaten file in raw_dir, one at a time; return the Parquet paths."""
-    csvs = daily_csvs(raw_dir)
-    if not csvs:
-        raise FileNotFoundError(f"no *_istdaten.csv files in {raw_dir}")
-    return [ingest(csv, out_dir) for csv in csvs]
+def ingest_all(raw_dir: str | Path, out_dir: str | Path = OUT_DIR) -> list[Path]:
+    """Ingest every daily IstDaten file in raw_dir (e.g. data/raw/trains), in date order."""
+    return [ingest(csv, out_dir) for csv in find_files(raw_dir, is_daily_csv, FILE_PATTERN)]
 
 
 def summary(parquet_paths: list[Path]) -> pl.DataFrame:
@@ -218,35 +220,3 @@ def summary(parquet_paths: list[Path]) -> pl.DataFrame:
         )
         for p in parquet_paths
     ).collect()
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Filter daily IstDaten CSVs to Zurich S-Bahn trains and write Parquet."
-    )
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("csv", type=Path, nargs="?", help="one daily IstDaten CSV")
-    source.add_argument(
-        "--all", action="store_true", help="every *_istdaten.csv in --raw-dir, one after another"
-    )
-    parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"), help="used with --all")
-    parser.add_argument("--out-dir", type=Path, default=Path("data/processed"))
-    args = parser.parse_args()
-
-    if args.raw_dir != parser.get_default("raw_dir") and not args.all:
-        parser.error("--raw-dir only works with --all")
-
-    if args.all:
-        out_paths = ingest_all(args.raw_dir, args.out_dir)
-    else:
-        out_paths = [ingest(args.csv, args.out_dir)]
-
-    for out_path in out_paths:
-        print(f"wrote {out_path}")
-
-    with pl.Config(tbl_rows=-1, tbl_width_chars=140, fmt_str_lengths=60):
-        print(summary(out_paths))
-
-
-if __name__ == "__main__":
-    main()
