@@ -50,7 +50,7 @@ uv run python -m swiss_train_delays weather data/raw/weather/ogd-smn_sma_h_recen
 | `weather <csv>` or `weather --all` | hourly station files `data/raw/weather/ogd-smn_<station>_h_<period>.csv` | `data/processed/weather/<station>_h_<period>.parquet`: typed parameters with English names and units, UTC interval of each hour |
 | `all` | both | both |
 
-Other files in these folders are skipped. Each run prints a summary table per dataset: for trains rows, journeys, stations, labelled arrivals and share delayed per day; for weather rows, first and last hour, missing hours and completely empty parameters per file and station. Files are processed one after another, so memory use stays that of one file; the run stops at the first file that fails, files already written stay. Options: `--raw-dir` (input root for `--all` and `all`, default `data/raw`; each dataset has its own subfolder) and `--out-dir` (output root, default `data/processed`; each dataset gets its own subfolder).
+Other files in these folders are skipped. Each run prints a summary table per dataset: for trains rows, journeys, stations, labelled arrivals, share delayed, rows in a clock-change hour and implausible delays per day; for weather rows, first and last hour, missing hours and completely empty parameters per file and station. Files are processed one after another, so memory use stays that of one file; the run stops at the first file that fails, files already written stay. Options: `--raw-dir` (input root for `--all` and `all`, default `data/raw`; each dataset has its own subfolder) and `--out-dir` (output root, default `data/processed`; each dataset gets its own subfolder).
 
 Checks:
 
@@ -70,6 +70,7 @@ Or all hooks at once: `uv run pre-commit run --all-files`. On GitHub, every push
 | First look at both datasets | done | [`docs/files/`](docs/files/) |
 | Region, time zone, delay label decided | done | [`NOTES.md`](NOTES.md) |
 | Ingest IstDaten days to Parquet (region filter, UTC, label; one file or `--all`) | done | `src/swiss_train_delays/trains.py` |
+| Label rules: clock-change hours, implausible delays, pass-through stops | done | [`NOTES.md`](NOTES.md) |
 | Documentation of data sources and APIs | done | [`docs/`](docs/README.md) |
 | Download IstDaten automatically | not started | [`docs/api/opentransportdata-downloads.md`](docs/api/opentransportdata-downloads.md) |
 | Clean hourly weather to Parquet (types, English names, UTC interval; one file or `--all`) | done | `src/swiss_train_delays/weather.py` |

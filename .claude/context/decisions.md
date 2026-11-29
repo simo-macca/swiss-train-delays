@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2026-11-29: label rules (user, option A for all three)
+
+- Clock-change hours: `local_to_utc` uses `ambiguous="null"`, `non_existent="null"`; rows flagged `has_clock_change_time`, no label.
+- Implausible delays: no label outside `DELAY_RANGE_MIN = (-10, 360)` minutes; rows flagged `is_implausible_delay`.
+- Pass-through stops: no label (`is_pass_through`).
+
 ## 2026-11-29: roadmap (user)
 
 - `ROADMAP.md` holds the planned steps, their order, reasons and status; next is step 2, the label rules (clock change, implausible delays, pass-through).
@@ -51,7 +57,7 @@ Newest first.
 
 - Region: only S-Bahn lines that reach Zürich (City or Flughafen); grow later.
 - Train times are read as `Europe/Zurich` and stored in UTC, the time zone of the weather data.
-- Delay label: arrival delay, delayed at >= 3 min, only for `REAL` arrivals at stops not canceled; unconfirmed times are noise. Clock-change hours raise an error until decided.
+- Delay label: arrival delay, delayed at >= 3 min, only for `REAL` arrivals at stops not canceled; unconfirmed times are noise. Clock-change hours raise an error until decided (superseded 2026-11-29: they become null, no label).
 
 ## 2026-11-25: setup decisions (user)
 

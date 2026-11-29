@@ -4,7 +4,8 @@ Output: data/processed/trains/<day>.parquet (e.g. 2026-11-24.parquet). Run it th
 command line in `swiss_train_delays.cli` (`uv run python -m swiss_train_delays trains ...`).
 
 ingest_all processes the files one after another, so memory use stays that of one day. It stops
-at the first file that fails (e.g. a clock-change day); files already written stay.
+at the first file that fails (e.g. a forecast time without seconds, see NOTES.md); files
+already written stay.
 
 Steps, all on a lazy Polars query (the ~670 MB CSV is never loaded completely):
 
@@ -18,7 +19,9 @@ Steps, all on a lazy Polars query (the ~670 MB CSV is never loaded completely):
    zone of the weather data.
 5. Rename the columns to English.
 6. Add the delay label: arrival delay in minutes and `is_delayed` (>= 3 min), only for
-   confirmed ("REAL") arrivals at stops that were not cancelled.
+   confirmed ("REAL") arrivals at stops where the train stopped (not cancelled, not passed
+   through), with known times and a plausible delay (see add_delay_label). Flags say why a
+   label is missing: has_clock_change_time, is_implausible_delay.
 """
 
 from pathlib import Path
@@ -64,6 +67,9 @@ TIME_COLUMNS = ["ANKUNFTSZEIT", "AN_PROGNOSE", "ABFAHRTSZEIT", "AB_PROGNOSE"]
 LOCAL_TIME_ZONE = "Europe/Zurich"  # assumed: the source doesn't document a time zone
 
 DELAY_THRESHOLD_MIN = 3  # a stop counts as delayed at >= 3 min late
+# Plausible arrival delays (decided 2026-11-29): outside this range the time is a data error
+# (e.g. dated a day off) and the arrival gets no label; the row stays, flagged.
+DELAY_RANGE_MIN = (-10, 6 * 60)
 
 # Region anchor: the 23 train stations named "Zürich ..." (the City of Zürich plus Zürich
 # Flughafen); the same 23 in every daily file from 2026-11-20 to 2026-11-25. A journey belongs to
@@ -122,9 +128,11 @@ def local_to_utc(local: pl.Expr) -> pl.Expr:
     """Read naive Swiss local times as Europe/Zurich and convert them to UTC.
 
     Times that don't exist (the skipped hour in March) or exist twice (the repeated hour in
-    October) raise an error instead of being guessed: how to treat them is still open.
+    October) become null instead of being guessed (decided 2026-11-29); `clean` flags them.
     """
-    return local.dt.replace_time_zone(LOCAL_TIME_ZONE).dt.convert_time_zone("UTC")
+    return local.dt.replace_time_zone(
+        LOCAL_TIME_ZONE, ambiguous="null", non_existent="null"
+    ).dt.convert_time_zone("UTC")
 
 
 def read_istdaten(path: str | Path) -> pl.LazyFrame:
@@ -150,7 +158,8 @@ def filter_zurich_sbahn(raw: pl.LazyFrame) -> pl.LazyFrame:
 def clean(filtered: pl.LazyFrame) -> pl.LazyFrame:
     """Parse types, convert times to UTC, rename columns to English and add the delay label.
 
-    Column order: key columns, then COLUMNS order, then arr_delay_min and is_delayed.
+    Column order: key columns, then COLUMNS order, then the label (arr_delay_min, is_delayed),
+    then the flags explaining a missing label (has_clock_change_time, is_implausible_delay).
 
     Rows are sorted by journey and then by scheduled time (arrival, or departure at the first
     stop): joins and the streaming engine don't guarantee the CSV order.
@@ -161,27 +170,53 @@ def clean(filtered: pl.LazyFrame) -> pl.LazyFrame:
         pl.col("AN_PROGNOSE", "AB_PROGNOSE").str.strptime(pl.Datetime("us"), ACTUAL_FORMAT),
         # The cookbook says null means false
         *[(pl.col(c) == "true").fill_null(False) for c in BOOL_COLUMNS],
-    ).with_columns(local_to_utc(pl.col(TIME_COLUMNS)))
+    )
+    # A local time that is set but has no UTC equivalent lies in a clock-change hour
+    in_clock_change = [
+        pl.col(c).is_not_null() & local_to_utc(pl.col(c)).is_null() for c in TIME_COLUMNS
+    ]
+    utc = typed.with_columns(
+        pl.any_horizontal(in_clock_change).alias("has_clock_change_time"),
+        local_to_utc(pl.col(TIME_COLUMNS)),
+    )
     key = ["operating_day", "journey_id", "stop_id"]
     rest = [c for c in COLUMNS.values() if c not in key]
     return (
-        typed.rename(COLUMNS)
-        .select(*key, *rest)
+        utc.rename(COLUMNS)
+        .select(*key, *rest, "has_clock_change_time")
         .with_columns(add_delay_label())
         .with_columns(is_delayed=pl.col("arr_delay_min") >= DELAY_THRESHOLD_MIN)
+        .select(
+            *key,
+            *rest,
+            "arr_delay_min",
+            "is_delayed",
+            "has_clock_change_time",
+            "is_implausible_delay",
+        )
         .sort("operating_day", "journey_id", pl.coalesce("arr_scheduled", "dep_scheduled"))
     )
 
 
-def add_delay_label() -> pl.Expr:
-    """Arrival delay in minutes, or null unless the arrival is confirmed and not cancelled.
+def add_delay_label() -> list[pl.Expr]:
+    """Arrival delay in minutes (`arr_delay_min`) and the flag `is_implausible_delay`.
 
-    PROGNOSE, GESCHAETZT and UNBEKANNT times are never confirmed, so they get no label; a
-    cancelled stop has no actual arrival. Implausible delays (see NOTES.md) are not fixed yet.
+    The delay is null unless the arrival is a usable label (rules decided 2026-11-25/29):
+    - confirmed: status REAL (PROGNOSE, GESCHAETZT and UNBEKANNT were never measured);
+    - the train really stopped: not cancelled and not passed through (late trains skip stops to
+      catch up, so a pass-through is a consequence of the delay);
+    - both times known: null in a clock-change hour;
+    - plausible: within DELAY_RANGE_MIN; outside it the row is flagged `is_implausible_delay`.
     """
-    delay = (pl.col("arr_actual") - pl.col("arr_scheduled")).dt.total_seconds(fractional=True)
-    confirmed = (pl.col("arr_status") == "REAL") & ~pl.col("is_cancelled")
-    return pl.when(confirmed).then(delay / 60).alias("arr_delay_min")
+    delay = (pl.col("arr_actual") - pl.col("arr_scheduled")).dt.total_seconds(fractional=True) / 60
+    stopped = (
+        (pl.col("arr_status") == "REAL") & ~pl.col("is_cancelled") & ~pl.col("is_pass_through")
+    )
+    plausible = delay.is_between(*DELAY_RANGE_MIN)
+    return [
+        pl.when(stopped & plausible).then(delay).alias("arr_delay_min"),
+        (stopped & ~plausible).fill_null(False).alias("is_implausible_delay"),
+    ]
 
 
 def output_name(csv_path: Path) -> str:
@@ -217,6 +252,8 @@ def summary(parquet_paths: list[Path]) -> pl.DataFrame:
             pl.col("stop_id").n_unique().alias("stations"),
             pl.col("arr_delay_min").count().alias("labelled_arrivals"),
             pl.col("is_delayed").mean().alias("share_delayed"),
+            pl.col("has_clock_change_time").sum().alias("clock_change_rows"),
+            pl.col("is_implausible_delay").sum().alias("implausible_delays"),
         )
         for p in parquet_paths
     ).collect()
