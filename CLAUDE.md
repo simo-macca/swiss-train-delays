@@ -6,7 +6,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - Decision log: `.claude/context/decisions.md`
 - Decisions and why, open questions, answers to my questions: `NOTES.md`
 - Data sources, APIs and one description per type of file: `docs/README.md` (no references to the project code there)
-- Project status table: `README.md`
+- Project status table: `README.md`; next steps, order and reasons: `ROADMAP.md`
 - Python conventions: `.claude/rules/python.md`
 
 ## Commands

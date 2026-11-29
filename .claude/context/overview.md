@@ -23,3 +23,4 @@ all started by: python -m swiss_train_delays {trains|weather|all}  (__main__.py 
 - `data/raw/<dataset>/`, `data/processed/<dataset>/` (`trains`, `weather`): git-ignored data; the CLI command name is the subfolder name on both sides.
 - `NOTES.md`: the user's decisions and why, open questions, answers to the user's questions.
 - `README.md`: setup, usage and the project status table.
+- `ROADMAP.md`: the planned steps with order, reasons and status.

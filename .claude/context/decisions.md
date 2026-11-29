@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-11-29: roadmap (user)
+
+- `ROADMAP.md` holds the planned steps, their order, reasons and status; next is step 2, the label rules (clock change, implausible delays, pass-through).
+
 ## 2026-11-29: raw files per dataset (user)
 
 - Raw files moved to `data/raw/trains/` and `data/raw/weather/`, mirroring `data/processed/<dataset>/`. `--raw-dir` is the root; `--all` / `all` look in `<raw-dir>/<dataset>/`.
