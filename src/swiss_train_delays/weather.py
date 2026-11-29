@@ -1,8 +1,7 @@
 """Clean hourly MeteoSwiss station CSVs and write them as Parquet.
 
-Usage:
-    uv run python -m swiss_train_delays.weather data/raw/ogd-smn_sma_h_recent.csv
-    uv run python -m swiss_train_delays.weather --all    # every ogd-smn_*_h_*.csv in data/raw/
+Output: data/processed/weather/<station>_h_<period>.parquet (e.g. sma_h_recent.parquet).
+Run it through the command line in `swiss_train_delays.cli` (`... swiss_train_delays weather`).
 
 Steps (the files are small, ~1 MB per station and year, so they are read in one go):
 
@@ -17,10 +16,18 @@ Steps (the files are small, ~1 MB per station and year, so they are read in one 
    on duplicate hours.
 """
 
-import argparse
+import re
 from pathlib import Path
 
 import polars as pl
+
+from swiss_train_delays.common import PROCESSED_DIR, find_files, write_parquet
+
+OUT_DIR = PROCESSED_DIR / "weather"
+FILE_PREFIX = "ogd-smn_"
+# Hourly station files: ogd-smn_<station>_h_<period>.csv, e.g. ogd-smn_sma_h_recent.csv
+FILE_PATTERN = "ogd-smn_*_h_*.csv"  # shown in messages and the command line help
+HOURLY_FILE = re.compile(r"^ogd-smn_[a-z0-9]+_h_.+\.csv$", re.IGNORECASE)
 
 TIMESTAMP_FORMAT = "%d.%m.%Y %H:%M"  # UTC, end of the hour
 
@@ -98,28 +105,26 @@ def clean(raw: pl.DataFrame) -> pl.DataFrame:
     return df
 
 
-def ingest(csv_path: str | Path, out_dir: str | Path = "data/processed") -> Path:
-    """Clean one hourly station CSV and write `<csv stem>.parquet` into out_dir."""
-    csv_path, out_dir = Path(csv_path), Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / f"{csv_path.stem}.parquet"
-    clean(read_weather(csv_path)).write_parquet(out_path)
-    return out_path
+def output_name(csv_path: Path) -> str:
+    """`ogd-smn_sma_h_recent.csv` -> `sma_h_recent.parquet`; other names keep their stem."""
+    stem = csv_path.stem.removeprefix(FILE_PREFIX)
+    return f"{stem}.parquet"
 
 
-def hourly_csvs(raw_dir: str | Path) -> list[Path]:
-    """The hourly station files in raw_dir (`ogd-smn_<station>_h_<period>.csv`), sorted."""
-    return sorted(Path(raw_dir).glob("ogd-smn_*_h_*.csv"))
+def ingest(csv_path: str | Path, out_dir: str | Path = OUT_DIR) -> Path:
+    """Clean one hourly station CSV and write it as `<station>_h_<period>.parquet` into out_dir."""
+    csv_path = Path(csv_path)
+    return write_parquet(clean(read_weather(csv_path)), Path(out_dir) / output_name(csv_path))
 
 
-def ingest_all(raw_dir: str | Path, out_dir: str | Path = "data/processed") -> list[Path]:
-    """Clean every hourly station file in raw_dir; return the Parquet paths."""
-    csvs = hourly_csvs(raw_dir)
+def is_hourly_csv(name: str) -> bool:
+    """An hourly station file; not daily (`_d_`) or 10-minute (`_t_`) files, not train data."""
+    return bool(HOURLY_FILE.match(name))
 
-    if not csvs:
-        raise FileNotFoundError(f"no ogd-smn_*_h_*.csv files in {raw_dir}")
 
-    return [ingest(csv, out_dir) for csv in csvs]
+def ingest_all(raw_dir: str | Path, out_dir: str | Path = OUT_DIR) -> list[Path]:
+    """Clean every hourly station file in raw_dir, sorted by name."""
+    return [ingest(csv, out_dir) for csv in find_files(raw_dir, is_hourly_csv, FILE_PATTERN)]
 
 
 def summary(parquet_paths: list[Path]) -> pl.DataFrame:
@@ -155,33 +160,3 @@ def summary(parquet_paths: list[Path]) -> pl.DataFrame:
         for p in parquet_paths
     ]
     return pl.concat(per_station).sort("file", "station").collect()
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Clean hourly MeteoSwiss station CSVs and write Parquet."
-    )
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("csv", type=Path, nargs="?", help="one hourly station CSV")
-    source.add_argument("--all", action="store_true", help="every ogd-smn_*_h_*.csv in --raw-dir")
-    parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"), help="used with --all")
-    parser.add_argument("--out-dir", type=Path, default=Path("data/processed"))
-    args = parser.parse_args()
-
-    if args.raw_dir != parser.get_default("raw_dir") and not args.all:
-        parser.error("--raw-dir only works with --all")
-
-    if args.all:
-        out_paths = ingest_all(args.raw_dir, args.out_dir)
-    else:
-        out_paths = [ingest(args.csv, args.out_dir)]
-
-    for out_path in out_paths:
-        print(f"wrote {out_path}")
-
-    with pl.Config(tbl_rows=-1, tbl_width_chars=140, fmt_str_lengths=60):
-        print(summary(out_paths))
-
-
-if __name__ == "__main__":
-    main()

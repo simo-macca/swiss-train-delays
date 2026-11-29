@@ -1,3 +1,4 @@
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -7,8 +8,7 @@ import pytest
 from swiss_train_delays.weather import (
     EXPECTED_HEADER,
     clean,
-    hourly_csvs,
-    ingest,
+    ingest_all,
     read_weather,
     summary,
 )
@@ -62,22 +62,26 @@ def test_duplicate_hour_fails():
         clean(pl.concat([raw, raw.head(1)]))
 
 
-def test_ingest_writes_parquet_and_finds_hourly_files(tmp_path):
-    out = ingest(SAMPLE, tmp_path)
-    assert out == tmp_path / "weather_sample.parquet"
-    assert pl.read_parquet(out).height == 3
-
+def test_ingest_names_output_after_station_and_period(tmp_path):
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    shutil.copy(SAMPLE, raw / "ogd-smn_sma_h_recent.csv")
     for name in [
-        "ogd-smn_sma_h_recent.csv",
-        "ogd-smn_klo_h_historical_2020-2029.csv",
         "ogd-smn_sma_d_recent.csv",  # daily, not hourly
+        "ogd-smn_sma_t_now.csv",  # 10 minutes, not hourly
         "2026-11-24_istdaten.csv",  # train data
     ]:
-        (tmp_path / name).touch()
-    assert [p.name for p in hourly_csvs(tmp_path)] == [
-        "ogd-smn_klo_h_historical_2020-2029.csv",
-        "ogd-smn_sma_h_recent.csv",
-    ]
+        (raw / name).touch()
+
+    out = ingest_all(raw, tmp_path / "out")
+    assert out == [tmp_path / "out" / "sma_h_recent.parquet"]
+    assert pl.read_parquet(out[0]).height == 3
+
+
+def test_ingest_all_fails_without_hourly_files(tmp_path):
+    (tmp_path / "2026-11-24_istdaten.csv").touch()
+    with pytest.raises(FileNotFoundError):
+        ingest_all(tmp_path)
 
 
 def test_summary_counts_missing_hours_per_station(tmp_path):
