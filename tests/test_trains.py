@@ -139,6 +139,8 @@ def test_label_rules_pass_through_and_implausible_delay(tmp_path):
         ("Zürich Hardbrücke", None, None, False),  # passed through: 6 min late, but no label
         ("Zürich Altstetten", None, None, True),  # actual dated a day off: about -1440 min
         ("Zürich Wipkingen", 360.0, True, False),  # exactly +6 h: the bound is still plausible
+        ("Zürich Wiedikon", -15.0, False, False),  # exactly 15 min early: still plausible
+        ("Zürich Enge", None, None, True),  # 16 min early: implausible
     ]
 
 
@@ -154,7 +156,7 @@ def test_clock_change_hour_gets_no_label(tmp_path):
 
 def test_summary_counts_clock_change_rows_and_implausible_delays(tmp_path):
     s = summary([ingest(SAMPLE, tmp_path)])
-    assert s.select("clock_change_rows", "implausible_delays").row(0) == (2, 1)
+    assert s.select("clock_change_rows", "implausible_delays").row(0) == (2, 2)
 
 
 def test_local_to_utc_turns_clock_change_times_into_null():

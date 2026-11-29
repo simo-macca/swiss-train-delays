@@ -69,7 +69,7 @@ LOCAL_TIME_ZONE = "Europe/Zurich"  # assumed: the source doesn't document a time
 DELAY_THRESHOLD_MIN = 3  # a stop counts as delayed at >= 3 min late
 # Plausible arrival delays (decided 2026-11-29): outside this range the time is a data error
 # (e.g. dated a day off) and the arrival gets no label; the row stays, flagged.
-DELAY_RANGE_MIN = (-10, 6 * 60)
+DELAY_RANGE_MIN = (-15, 6 * 60)
 
 # Region anchor: the 23 train stations named "Zürich ..." (the City of Zürich plus Zürich
 # Flughafen); the same 23 in every daily file from 2026-11-20 to 2026-11-25. A journey belongs to

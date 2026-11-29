@@ -5,7 +5,7 @@ Newest first.
 ## 2026-11-29: label rules (user, option A for all three)
 
 - Clock-change hours: `local_to_utc` uses `ambiguous="null"`, `non_existent="null"`; rows flagged `has_clock_change_time`, no label.
-- Implausible delays: no label outside `DELAY_RANGE_MIN = (-10, 360)` minutes; rows flagged `is_implausible_delay`.
+- Implausible delays: no label outside `DELAY_RANGE_MIN = (-15, 360)` minutes (lower limit -10 at first, -15 from 2026-11-29 by the user); rows flagged `is_implausible_delay`.
 - Pass-through stops: no label (`is_pass_through`).
 
 ## 2026-11-29: roadmap (user)

@@ -23,3 +23,5 @@ BETRIEBSTAG;FAHRT_BEZEICHNER;BETREIBER_ID;BETREIBER_ABK;BETREIBER_NAME;PRODUKT_I
 24.10.2026;test:s-dst;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;13710;SN1;;SN;false;false;8503000;Zürich HB;;;;25.10.2026 02:10;25.10.2026 02:10:30;REAL;false;ch:1:sloid:3000
 24.10.2026;test:s-dst;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;13710;SN1;;SN;false;false;8503006;Zürich Oerlikon;25.10.2026 02:30;25.10.2026 02:33:00;REAL;;;;false;ch:1:sloid:3006
 24.11.2026;test:s-rules;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;5;S5;;S;false;false;8503015;Zürich Wipkingen;24.11.2026 08:09;24.11.2026 14:09:00;REAL;;;;false;ch:1:sloid:3015
+24.11.2026;test:s-rules;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;5;S5;;S;false;false;8503011;Zürich Wiedikon;24.11.2026 08:12;24.11.2026 07:57:00;REAL;;;;false;ch:1:sloid:3011
+24.11.2026;test:s-rules;85:11;SBB;Schweizerische Bundesbahnen SBB;Zug;5;S5;;S;false;false;8503010;Zürich Enge;24.11.2026 08:15;24.11.2026 07:59:00;REAL;;;;false;ch:1:sloid:3010
