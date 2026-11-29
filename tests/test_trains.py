@@ -12,6 +12,7 @@ from swiss_train_delays.trains import (
     local_to_utc,
     normalise_stop_id,
     read_istdaten,
+    summary,
 )
 
 SAMPLE = Path(__file__).parent / "fixtures" / "trains_sample.csv"
@@ -45,7 +46,13 @@ def test_filter_keeps_swiss_stops_of_sbahn_journeys_through_zurich():
     # Dropped: Bern S1 (no Zürich stop), IC (not S-Bahn), bus (not a train) and a cancelled
     # single-row journey without category. Kept: the night S-Bahn SN1 (category SN) and an
     # S-Bahn whose line is only "S" (no number), as some SBB journeys are written.
-    assert sorted(out["FAHRT_BEZEICHNER"].unique()) == ["test:s-midnight", "test:s12", "test:sn1"]
+    assert sorted(out["FAHRT_BEZEICHNER"].unique()) == [
+        "test:s-dst",
+        "test:s-midnight",
+        "test:s-rules",
+        "test:s12",
+        "test:sn1",
+    ]
     # The foreign stop of the S12 is dropped, the other six stops stay in order
     s12_stops = out.filter(pl.col("FAHRT_BEZEICHNER") == "test:s12")["stop_id"].to_list()
     assert s12_stops == [8506000, 8503003, 8503000, 8503020, 8503001, 8500309]
@@ -124,13 +131,39 @@ def test_ingest_all_fails_without_daily_files(tmp_path):
         ingest_all(tmp_path)  # only a weather CSV: nothing to ingest
 
 
-def test_local_to_utc_refuses_to_guess_at_clock_changes():
-    def convert(local: str) -> pl.DataFrame:
-        t = pl.lit(local).str.strptime(pl.Datetime("us"), "%Y-%m-%d %H:%M")
-        return pl.select(local_to_utc(t))
+def test_label_rules_pass_through_and_implausible_delay(tmp_path):
+    df = pl.read_parquet(ingest(SAMPLE, tmp_path)).filter(pl.col("journey_id") == "test:s-rules")
+    cols = ["stop_name", "arr_delay_min", "is_delayed", "is_implausible_delay"]
+    assert df.select(cols).rows() == [
+        ("Zürich HB", None, None, False),  # first stop: no arrival
+        ("Zürich Hardbrücke", None, None, False),  # passed through: 6 min late, but no label
+        ("Zürich Altstetten", None, None, True),  # actual dated a day off: about -1440 min
+        ("Zürich Wipkingen", 360.0, True, False),  # exactly +6 h: the bound is still plausible
+        ("Zürich Wiedikon", -15.0, False, False),  # exactly 15 min early: still plausible
+        ("Zürich Enge", None, None, True),  # 16 min early: implausible
+    ]
 
-    assert convert("2026-07-01 12:00").item() == datetime(2026, 7, 1, 10, 0, tzinfo=UTC)  # CEST
-    with pytest.raises(pl.exceptions.ComputeError):
-        convert("2026-10-25 02:30")  # exists twice (clocks go back)
-    with pytest.raises(pl.exceptions.ComputeError):
-        convert("2026-03-29 02:30")  # doesn't exist (clocks go forward)
+
+def test_clock_change_hour_gets_no_label(tmp_path):
+    df = pl.read_parquet(ingest(SAMPLE, tmp_path)).filter(pl.col("journey_id") == "test:s-dst")
+    # 25.10.2026 02:10 and 02:30 local exist twice (clocks go back at 03:00)
+    assert df["has_clock_change_time"].to_list() == [True, True]
+    hb, oerlikon = df.iter_rows(named=True)
+    assert hb["dep_scheduled"] is None  # 02:10 can't be placed in summer or winter time
+    assert oerlikon["arr_scheduled"] is None and oerlikon["arr_delay_min"] is None
+    assert df["is_implausible_delay"].to_list() == [False, False]  # missing, not implausible
+
+
+def test_summary_counts_clock_change_rows_and_implausible_delays(tmp_path):
+    s = summary([ingest(SAMPLE, tmp_path)])
+    assert s.select("clock_change_rows", "implausible_delays").row(0) == (2, 2)
+
+
+def test_local_to_utc_turns_clock_change_times_into_null():
+    def convert(local: str):
+        t = pl.lit(local).str.strptime(pl.Datetime("us"), "%Y-%m-%d %H:%M")
+        return pl.select(local_to_utc(t)).item()
+
+    assert convert("2026-07-01 12:00") == datetime(2026, 7, 1, 10, 0, tzinfo=UTC)  # CEST
+    assert convert("2026-10-25 02:30") is None  # exists twice (clocks go back)
+    assert convert("2026-03-29 02:30") is None  # doesn't exist (clocks go forward)

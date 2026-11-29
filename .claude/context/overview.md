@@ -11,7 +11,7 @@ all started by: python -m swiss_train_delays {trains|weather|all}  (__main__.py 
 
 ## Folder map
 
-- `src/swiss_train_delays/trains.py`: reads one daily IstDaten CSV lazily (or with `ingest_all` every `*_istdaten.csv` in `data/raw/trains/`, one after another), keeps S-Bahn trains (categories `S` and `SN`, day and night) that call at a Zürich station (City of Zürich plus Zürich Flughafen) and only their Swiss stops, normalises the stop ID to the 7-digit BPUIC, parses times and converts them from Swiss local time to UTC, renames columns to English, adds the delay label (`arr_delay_min`, `is_delayed` at >= 3 min, only for confirmed arrivals), sorts by journey and time, writes Parquet.
+- `src/swiss_train_delays/trains.py`: reads one daily IstDaten CSV lazily (or with `ingest_all` every `*_istdaten.csv` in `data/raw/trains/`, one after another), keeps S-Bahn trains (categories `S` and `SN`, day and night) that call at a Zürich station (City of Zürich plus Zürich Flughafen) and only their Swiss stops, normalises the stop ID to the 7-digit BPUIC, parses times and converts them from Swiss local time to UTC, renames columns to English, adds the delay label (`arr_delay_min`, `is_delayed` at >= 3 min, only for confirmed arrivals where the train stopped, with known times and a delay within -15 min to +6 h; flags `has_clock_change_time`, `is_implausible_delay`), sorts by journey and time, writes Parquet.
 - `src/swiss_train_delays/weather.py`: reads one hourly MeteoSwiss station CSV (or with `ingest_all` every `ogd-smn_*_h_*.csv` in `data/raw/weather/`), checks the header, casts every parameter to its documented type, parses the UTC time stamp into `interval_start` / `interval_end` (the stamp is the end of the hour), renames the parameters to English names with units (`PARAMETERS`), sorts, fails on duplicate hours, writes Parquet.
 - `src/swiss_train_delays/common.py`: shared helpers: default folders (`RAW_DIR`, `PROCESSED_DIR`), `find_files`, `write_parquet`, `print_table`. Dataset-specific constants stay in their module.
 - `src/swiss_train_delays/cli.py` and `__main__.py`: the command line, one subcommand per dataset plus `all`; each dataset is registered in `cli.DATASETS`.
@@ -23,3 +23,4 @@ all started by: python -m swiss_train_delays {trains|weather|all}  (__main__.py 
 - `data/raw/<dataset>/`, `data/processed/<dataset>/` (`trains`, `weather`): git-ignored data; the CLI command name is the subfolder name on both sides.
 - `NOTES.md`: the user's decisions and why, open questions, answers to the user's questions.
 - `README.md`: setup, usage and the project status table.
+- `ROADMAP.md`: the planned steps with order, reasons and status.
