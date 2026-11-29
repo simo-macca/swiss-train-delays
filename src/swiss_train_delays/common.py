@@ -5,7 +5,7 @@ from pathlib import Path
 
 import polars as pl
 
-RAW_DIR = Path("data/raw")  # downloaded source files
+RAW_DIR = Path("data/raw")  # downloaded source files, one subfolder per dataset
 PROCESSED_DIR = Path("data/processed")  # Parquet output, one subfolder per dataset
 
 
@@ -14,7 +14,10 @@ def find_files(raw_dir: str | Path, matches: Callable[[str], bool], what: str) -
 
     `what` describes the expected files in the error message, e.g. "*_istdaten.csv".
     """
-    files = sorted(p for p in Path(raw_dir).iterdir() if p.is_file() and matches(p.name))
+    raw_dir = Path(raw_dir)
+    if not raw_dir.is_dir():
+        raise FileNotFoundError(f"folder {raw_dir} not found (expected {what} files there)")
+    files = sorted(p for p in raw_dir.iterdir() if p.is_file() and matches(p.name))
     if not files:
         raise FileNotFoundError(f"no {what} files in {raw_dir}")
     return files

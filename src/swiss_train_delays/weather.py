@@ -123,7 +123,7 @@ def is_hourly_csv(name: str) -> bool:
 
 
 def ingest_all(raw_dir: str | Path, out_dir: str | Path = OUT_DIR) -> list[Path]:
-    """Clean every hourly station file in raw_dir, sorted by name."""
+    """Clean every hourly station file in raw_dir (e.g. data/raw/weather), sorted by name."""
     return [ingest(csv, out_dir) for csv in find_files(raw_dir, is_hourly_csv, FILE_PATTERN)]
 
 

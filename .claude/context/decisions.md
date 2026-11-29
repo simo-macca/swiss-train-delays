@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-11-29: raw files per dataset (user)
+
+- Raw files moved to `data/raw/trains/` and `data/raw/weather/`, mirroring `data/processed/<dataset>/`. `--raw-dir` is the root; `--all` / `all` look in `<raw-dir>/<dataset>/`.
+
 ## 2026-11-29: one module per dataset, one command (user)
 
 - Renamed `ingest.py` -> `trains.py` (tests `test_trains.py`, fixture `trains_sample.csv`) so trains and weather have the same structure.

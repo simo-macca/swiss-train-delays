@@ -203,7 +203,7 @@ def is_daily_csv(name: str) -> bool:
 
 
 def ingest_all(raw_dir: str | Path, out_dir: str | Path = OUT_DIR) -> list[Path]:
-    """Ingest every daily IstDaten file in raw_dir in date order, one at a time."""
+    """Ingest every daily IstDaten file in raw_dir (e.g. data/raw/trains), in date order."""
     return [ingest(csv, out_dir) for csv in find_files(raw_dir, is_daily_csv, FILE_PATTERN)]
 
 

@@ -10,11 +10,12 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 @pytest.fixture
 def raw_dir(tmp_path):
-    """A raw folder with one train day and one hourly weather file."""
+    """Like data/raw/: one train day in trains/, one hourly weather file in weather/."""
     raw = tmp_path / "raw"
-    raw.mkdir()
-    shutil.copy(FIXTURES / "trains_sample.csv", raw / "2026-11-24_istdaten.csv")
-    shutil.copy(FIXTURES / "weather_sample.csv", raw / "ogd-smn_sma_h_recent.csv")
+    (raw / "trains").mkdir(parents=True)
+    (raw / "weather").mkdir()
+    shutil.copy(FIXTURES / "trains_sample.csv", raw / "trains" / "2026-11-24_istdaten.csv")
+    shutil.copy(FIXTURES / "weather_sample.csv", raw / "weather" / "ogd-smn_sma_h_recent.csv")
     return raw
 
 
@@ -31,7 +32,7 @@ def test_all_writes_one_folder_per_dataset(raw_dir, tmp_path, capsys):
 
 def test_one_dataset_one_file(raw_dir, tmp_path):
     out = tmp_path / "processed"
-    main(["weather", str(raw_dir / "ogd-smn_sma_h_recent.csv"), "--out-dir", str(out)])
+    main(["weather", str(raw_dir / "weather" / "ogd-smn_sma_h_recent.csv"), "--out-dir", str(out)])
     assert [p.name for p in out.rglob("*.parquet")] == ["sma_h_recent.parquet"]
 
 
@@ -49,7 +50,13 @@ def test_bad_arguments_exit(argv):
         main(argv)
 
 
-def test_missing_files_give_an_error_message(tmp_path, capsys):
+def test_missing_folder_or_files_give_an_error_message(raw_dir, capsys):
+    for f in (raw_dir / "trains").iterdir():
+        f.unlink()
     with pytest.raises(SystemExit):
-        main(["all", "--raw-dir", str(tmp_path)])  # empty folder
+        main(["trains", "--all", "--raw-dir", str(raw_dir)])  # trains/ is empty
     assert "no *_istdaten.csv files" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit):
+        main(["weather", "--all", "--raw-dir", str(raw_dir / "nowhere")])  # no weather/ folder
+    assert "weather not found (expected ogd-smn_*_h_*.csv files there)" in capsys.readouterr().err
