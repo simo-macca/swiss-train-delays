@@ -2,6 +2,13 @@
 
 Newest first.
 
+## 2026-11-29: weather to Parquet (user)
+
+- `weather.py` cleans hourly station CSVs like `ingest.py` does for trains: all columns read as strings and cast explicitly, English column names (with the unit as suffix), UTC times, Parquet in `data/processed/`.
+- All 34 parameters are kept, also the ones empty at SMA: which ones are empty depends on the station.
+- The UTC stamp marks the end of the hour, so each row gets `interval_start` (stamp - 1 h) and `interval_end`; a train time t joins the row with `interval_start <= t < interval_end`.
+- Read eagerly (`pl.read_csv`, Windows-1252): the files are ~1 MB per station and year, and Polars' lazy CSV reader only supports UTF-8.
+
 ## 2026-11-26: Markdown style (user)
 
 - One paragraph or list item per line in every Markdown file; no wrapping at a fixed width.

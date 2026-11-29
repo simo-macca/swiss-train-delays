@@ -42,6 +42,18 @@ uv run python -m swiss_train_delays.ingest --all
 
 Both print a summary table, one row per file (rows, journeys, stations, labelled arrivals, share delayed). With `--all` the run stops at the first file that fails; files already written stay. Options: `--raw-dir` (folder for `--all`, default `data/raw`) and `--out-dir` (default `data/processed`).
 
+Clean the hourly weather file(s) the same way (types, English column names with units, UTC interval of each hour) and write Parquet to `data/processed/`:
+
+```bash
+uv run python -m swiss_train_delays.weather data/raw/ogd-smn_sma_h_recent.csv
+```
+
+```bash
+uv run python -m swiss_train_delays.weather --all
+```
+
+`--all` takes every hourly station file (`ogd-smn_*_h_*.csv`) in `data/raw/`. The summary shows rows, first and last hour, missing hours and completely empty parameters per file and station.
+
 Checks:
 
 ```bash
@@ -62,7 +74,8 @@ Or all hooks at once: `uv run pre-commit run --all-files`. On GitHub, every push
 | Ingest IstDaten days to Parquet (region filter, UTC, label; one file or `--all`) | done | `src/swiss_train_delays/ingest.py` |
 | Documentation of data sources and APIs | done | [`docs/`](docs/README.md) |
 | Download IstDaten automatically | not started | [`docs/api/opentransportdata-downloads.md`](docs/api/opentransportdata-downloads.md) |
-| Download and parse weather | not started | [`docs/api/meteoswiss-stac.md`](docs/api/meteoswiss-stac.md) |
+| Clean hourly weather to Parquet (types, English names, UTC interval; one file or `--all`) | done | `src/swiss_train_delays/weather.py` |
+| Download weather automatically | not started | [`docs/api/meteoswiss-stac.md`](docs/api/meteoswiss-stac.md) |
 | Join trains with weather (UTC hour) | not started | |
 | Planned timetable / missing journeys | not started | [`docs/api/gtfs-realtime.md`](docs/api/gtfs-realtime.md) |
 | Model, database, dashboard | not started | |
@@ -74,7 +87,7 @@ data/raw/         downloaded source files (git-ignored)
 data/processed/   Parquet written by the ingest script (git-ignored)
 docs/             data sources, APIs and file types
 notebooks/        local exploration notebooks (git-ignored)
-src/swiss_train_delays/  Python package (ingest script)
+src/swiss_train_delays/  Python package (ingest.py for trains, weather.py for weather)
 tests/            pytest tests with tiny hand-made fixtures
 NOTES.md          decisions and why, open questions, questions and answers
 ```

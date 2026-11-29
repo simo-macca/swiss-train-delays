@@ -18,6 +18,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - `uv run pre-commit run markdownlint-cli2 --all-files`: Markdown style check; the hook runs with `--fix`, so it also corrects what it can (like `ruff format`, only at the end before pushing)
 - `uv run ruff format .`: formatter, only at the end before pushing (the `ruff-format` hook also formats the staged files on each commit)
 - `uv run python -m swiss_train_delays.ingest <csv>` or `... --all` (every `*_istdaten.csv` in `data/raw/`): writes Parquet to `data/processed/`
+- `uv run python -m swiss_train_delays.weather <csv>` or `... --all` (every `ogd-smn_*_h_*.csv` in `data/raw/`): hourly weather to Parquet in `data/processed/`
 
 ## Must not break
 
