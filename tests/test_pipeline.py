@@ -1,0 +1,161 @@
+import shutil
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from swiss_train_delays import download, pipeline
+
+FIXTURES = Path(__file__).parent / "fixtures"
+TRAINS_SAMPLE = FIXTURES / "trains_sample.csv"
+WEATHER_SAMPLE = FIXTURES / "weather_sample.csv"
+
+RECENT = date(2026, 11, 24)  # "on the dataset page"
+ARCHIVED = date(2026, 10, 15)  # "in the October archive"
+NOT_ARCHIVED = date(2026, 9, 1)  # month without archive
+
+
+@pytest.fixture
+def fake_trains_source(monkeypatch):
+    """Stub the train sources: every 'download' copies the sample CSV; records the days."""
+    calls = []
+
+    def download_day(url, out_dir, day):
+        calls.append(("page", day))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        return Path(shutil.copy(TRAINS_SAMPLE, out_dir / download.train_file_name(day)))
+
+    def iter_archive_days(year, month, days, out_dir):
+        if (year, month) != (ARCHIVED.year, ARCHIVED.month):
+            raise download.DownloadError("HTTP 404")
+        for day in days:
+            calls.append(("archive", day))
+            if day == ARCHIVED:
+                out_dir.mkdir(parents=True, exist_ok=True)
+                yield day, Path(shutil.copy(TRAINS_SAMPLE, out_dir / download.train_file_name(day)))
+            else:
+                yield day, None
+
+    monkeypatch.setattr(download, "list_daily_files", lambda: {RECENT: "https://x/day.csv"})
+    monkeypatch.setattr(download, "download_day", download_day)
+    monkeypatch.setattr(download, "iter_archive_days", iter_archive_days)
+    return calls
+
+
+def test_each_day_is_cleaned_right_after_download(fake_trains_source, tmp_path):
+    raw, out = tmp_path / "raw", tmp_path / "out"
+    report = pipeline.fetch_trains(ARCHIVED, ARCHIVED, raw, out)
+    report2 = pipeline.fetch_trains(RECENT, RECENT, raw, out, delete_raw=True)
+
+    assert fake_trains_source == [("archive", ARCHIVED), ("page", RECENT)]
+    assert [p.name for p in report.written + report2.written] == [
+        "2026-10-15.parquet",
+        "2026-11-24.parquet",
+    ]
+    assert (raw / "2026-10-15_istdaten.csv").exists()  # kept by default
+    assert not (raw / "2026-11-24_istdaten.csv").exists()  # --delete-raw
+
+
+def test_done_days_are_skipped_and_unavailable_days_reported(fake_trains_source, tmp_path):
+    raw, out = tmp_path / "raw", tmp_path / "out"
+    pipeline.fetch_trains(ARCHIVED, ARCHIVED, raw, out)
+    fake_trains_source.clear()
+
+    report = pipeline.fetch_trains(ARCHIVED, date(2026, 10, 16), raw, out)
+    assert report.skipped == ["2026-10-15"]  # its Parquet exists
+    assert report.missing == ["2026-10-16"]  # not in the (fake) archive
+
+    report = pipeline.fetch_trains(NOT_ARCHIVED, NOT_ARCHIVED, raw, out)
+    assert report.missing == ["2026-09-01"] and report.written == []
+
+
+def test_raw_csv_already_there_is_only_cleaned(fake_trains_source, tmp_path):
+    raw, out = tmp_path / "raw", tmp_path / "out"
+    raw.mkdir()
+    shutil.copy(TRAINS_SAMPLE, raw / "2026-11-24_istdaten.csv")
+
+    report = pipeline.fetch_trains(RECENT, RECENT, raw, out)
+    assert fake_trains_source == []  # nothing downloaded
+    assert [p.name for p in report.written] == ["2026-11-24.parquet"]
+
+
+def test_ingest_modes_end_and_none(fake_trains_source, tmp_path):
+    raw = tmp_path / "raw"
+    report = pipeline.fetch_trains(RECENT, RECENT, raw, tmp_path / "end", ingest="end")
+    assert [p.name for p in report.written] == ["2026-11-24.parquet"]
+
+    report = pipeline.fetch_trains(ARCHIVED, ARCHIVED, raw, tmp_path / "none", ingest="none")
+    assert report.written == [] and report.downloaded == [raw / "2026-10-15_istdaten.csv"]
+
+    with pytest.raises(ValueError):
+        pipeline.fetch_trains(RECENT, RECENT, raw, tmp_path, ingest="later")
+
+
+def test_weather_is_cleaned_when_changed_or_not_cleaned_yet(monkeypatch, tmp_path):
+    name = "ogd-smn_sma_h_recent.csv"
+    changed = [True, False, False]
+
+    def download_if_changed(url, out_path):
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(WEATHER_SAMPLE, out_path)
+        return changed.pop(0)
+
+    monkeypatch.setattr(download, "station_files", lambda station: {name: "https://x/" + name})
+    monkeypatch.setattr(download, "download_if_changed", download_if_changed)
+    raw, out = tmp_path / "raw", tmp_path / "out"
+
+    first = pipeline.fetch_weather("sma", 2025, raw, out)
+    assert [p.name for p in first.written] == ["sma_h_recent.parquet"]
+    second = pipeline.fetch_weather("sma", 2025, raw, out)  # unchanged, already cleaned
+    assert second.written == [] and second.skipped == [name]
+
+    (out / "sma_h_recent.parquet").unlink()
+    third = pipeline.fetch_weather("sma", 2025, raw, out)  # unchanged, but Parquet missing
+    assert [p.name for p in third.written] == ["sma_h_recent.parquet"]
+
+
+def test_failed_day_is_reported_and_the_run_continues(fake_trains_source, monkeypatch, tmp_path):
+    other = date(2026, 11, 25)
+    monkeypatch.setattr(
+        download, "list_daily_files", lambda: {RECENT: "https://x/1", other: "https://x/2"}
+    )
+    real = download.download_day
+
+    def flaky(url, out_dir, day):
+        if day == RECENT:
+            raise download.DownloadError("HTTP 403: signed URL expired")
+        return real(url, out_dir, day)
+
+    monkeypatch.setattr(download, "download_day", flaky)
+    report = pipeline.fetch_trains(RECENT, other, tmp_path / "raw", tmp_path / "out")
+    assert report.missing == ["2026-11-24"]
+    assert [p.name for p in report.written] == ["2026-11-25.parquet"]
+
+
+def test_dataset_page_down_still_uses_the_archive(fake_trains_source, monkeypatch, tmp_path):
+    def page_down():
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(download, "list_daily_files", page_down)
+    report = pipeline.fetch_trains(ARCHIVED, ARCHIVED, tmp_path / "raw", tmp_path / "out")
+    assert [p.name for p in report.written] == ["2026-10-15.parquet"]
+
+
+def test_force_downloads_again_and_delete_raw_works_with_end(fake_trains_source, tmp_path):
+    raw, out = tmp_path / "raw", tmp_path / "out"
+    pipeline.fetch_trains(RECENT, RECENT, raw, out)
+    report = pipeline.fetch_trains(
+        RECENT, RECENT, raw, out, ingest="end", delete_raw=True, force=True
+    )
+    assert fake_trains_source == [("page", RECENT), ("page", RECENT)]
+    assert [p.name for p in report.written] == ["2026-11-24.parquet"]
+    assert not (raw / "2026-11-24_istdaten.csv").exists()
+
+
+def test_disk_full_stops_the_run(fake_trains_source, monkeypatch, tmp_path):
+    def disk_full(url, out_dir, day):
+        raise download.LocalWriteError("no space left on device")
+
+    monkeypatch.setattr(download, "download_day", disk_full)
+    with pytest.raises(download.LocalWriteError):
+        pipeline.fetch_trains(RECENT, RECENT, tmp_path / "raw", tmp_path / "out")

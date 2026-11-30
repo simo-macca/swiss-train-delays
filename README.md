@@ -15,7 +15,7 @@ What comes next, in which order and why: [`ROADMAP.md`](ROADMAP.md).
 
 Details on both datasets, their download APIs and the structure of their files: [`docs/`](docs/README.md).
 
-Data files are never committed (`data/` is git-ignored). Download them by hand into one folder per dataset: `data/raw/trains/` for the IstDaten files, `data/raw/weather/` for the MeteoSwiss files.
+Data files are never committed (`data/` is git-ignored). The `download` command (below) fetches them into one folder per dataset: `data/raw/trains/` for the IstDaten files, `data/raw/weather/` for the MeteoSwiss files. Files downloaded by hand into these folders work too.
 
 ## Setup
 
@@ -29,6 +29,25 @@ uv run pre-commit install
 The second command installs git hooks (see `.pre-commit-config.yaml`): every commit runs ruff, a Markdown style check (markdownlint, which also fixes what it can) and some file checks and refuses files under `data/`; every push runs the tests. When a hook changes a file, the commit stops: review the change, add the file again and commit.
 
 ## Usage
+
+### Download and clean
+
+`download` fetches the raw files and cleans each one into Parquet right after it arrives:
+
+```bash
+uv run python -m swiss_train_delays download all --from 2025-07-01 --delete-raw
+```
+
+```bash
+uv run python -m swiss_train_delays download trains --from 2026-10-01 --to 2026-10-31
+```
+
+- **Trains:** every day from `--from` to `--to` (default: yesterday). The last ~50 days come from the dataset page, older days are read out of the monthly archive ZIP one day at a time (~50 MB per day instead of ~1.5 GB per month). Days whose Parquet already exists are skipped; days that aren't published (yet) or fail to download (after 4 attempts with growing waits) are listed as not available and the run goes on, so running the same command again fetches only what is still missing.
+- **Weather:** the hourly files of `--station` (default `sma`) covering `--from` until now: the current year (`recent`) and the needed history decade. A file is only downloaded again when it changed on the server (its ETag is kept next to it as `.etag`).
+- **Options:** `--ingest each` (default: clean each file right after its download), `end` (download everything, then clean) or `none` (only download); `--delete-raw` removes each train CSV once its Parquet exists, so a long history needs only one raw day (~670 MB) on disk at a time; `--force` downloads again; `--raw-dir` / `--out-dir` as below.
+- **API key (optional):** with `OTD_CKAN_KEY` set in the environment, the list of recent days comes from the CKAN API instead of the dataset page ([how to get a key](docs/api/opentransportdata-downloads.md#getting-a-key)). Never commit the key; `.env` files are git-ignored.
+
+### Clean files already in data/raw
 
 One command cleans the raw files into Parquet, per dataset or all at once:
 
@@ -72,10 +91,10 @@ Or all hooks at once: `uv run pre-commit run --all-files`. On GitHub, every push
 | Ingest IstDaten days to Parquet (region filter, UTC, label; one file or `--all`) | done | `src/swiss_train_delays/trains.py` |
 | Label rules: clock-change hours, implausible delays, pass-through stops | done | [`NOTES.md`](NOTES.md) |
 | Documentation of data sources and APIs | done | [`docs/`](docs/README.md) |
-| Download IstDaten automatically | not started | [`docs/api/opentransportdata-downloads.md`](docs/api/opentransportdata-downloads.md) |
+| Download IstDaten automatically (dataset page or CKAN API, monthly archive) | done | `src/swiss_train_delays/download.py`, `pipeline.py` |
 | Clean hourly weather to Parquet (types, English names, UTC interval; one file or `--all`) | done | `src/swiss_train_delays/weather.py` |
 | One command for both datasets, output folder per dataset | done | `src/swiss_train_delays/cli.py` |
-| Download weather automatically (ROADMAP step 3, with the trains) | not started | [`docs/api/meteoswiss-stac.md`](docs/api/meteoswiss-stac.md) |
+| Download weather automatically (STAC API, only changed files) | done | `src/swiss_train_delays/download.py`, `pipeline.py` |
 | Join trains with weather (UTC hour) | not started | |
 | Planned timetable / missing journeys | not started (later) | [`docs/api/gtfs-realtime.md`](docs/api/gtfs-realtime.md) |
 | Model, database, dashboard | not started | |
@@ -87,7 +106,7 @@ data/raw/         downloaded source files, trains/ and weather/ (git-ignored)
 data/processed/   Parquet output, trains/ and weather/ (git-ignored)
 docs/             data sources, APIs and file types
 notebooks/        local exploration notebooks (git-ignored)
-src/swiss_train_delays/  Python package: trains.py, weather.py, common.py (shared helpers), cli.py (the command)
+src/swiss_train_delays/  Python package: trains.py, weather.py, download.py, pipeline.py, common.py (shared helpers), cli.py (the command)
 tests/            pytest tests with tiny hand-made fixtures
 NOTES.md          decisions and why, open questions, questions and answers
 ROADMAP.md        next steps, their order and why
