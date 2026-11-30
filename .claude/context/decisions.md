@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-11-30: optional SLOID column
+
+- `trains.read_istdaten` adds columns from `OPTIONAL_COLUMNS` (`SLOID`, missing before 2025-10-13) as empty strings, so every day has the same output columns.
+
 ## 2026-11-30: download pipeline (ROADMAP step 3)
 
 - `download.py` (network) and `pipeline.py` (download + ingest) are separate from the dataset modules; standard library only (urllib), no new dependency.

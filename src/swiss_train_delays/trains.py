@@ -10,7 +10,7 @@ already written stay.
 Steps, all on a lazy Polars query (the ~670 MB CSV is never loaded completely):
 
 1. Read every column as a string: type inference breaks on foreign stop IDs like
-   "1300142LUINO1".
+   "1300142LUINO1". Columns that older files lack (SLOID before 2025-10-13) are added empty.
 2. Normalize the stop ID (BPUIC field) to the 7-digit stop code.
 3. Keep S-Bahn trains (day and night, SBAHN_CATEGORIES) whose journey calls at least one
    station in ZURICH_STATIONS, and of those journeys only the Swiss stops (region decided
@@ -59,6 +59,10 @@ COLUMNS: dict[str, str] = {
     "DURCHFAHRT_TF": "is_pass_through",
     "SLOID": "sloid",
 }
+
+# Columns missing in older files: SLOID only exists from 2025-10-13 on (21 instead of 22 columns
+# from 2025-07-13, the first v2 day, to 2025-10-12).
+OPTIONAL_COLUMNS = ["SLOID"]
 
 BOOL_COLUMNS = ["ZUSATZFAHRT_TF", "FAELLT_AUS_TF", "DURCHFAHRT_TF"]
 SCHEDULED_FORMAT = "%d.%m.%Y %H:%M"  # minute precision
@@ -136,8 +140,15 @@ def local_to_utc(local: pl.Expr) -> pl.Expr:
 
 
 def read_istdaten(path: str | Path) -> pl.LazyFrame:
-    """Lazily scan one daily IstDaten CSV with every column as a string."""
-    return pl.scan_csv(path, separator=";", infer_schema=False, encoding="utf8")
+    """Lazily scan one daily IstDaten CSV with every column as a string.
+
+    Columns that older files don't have (OPTIONAL_COLUMNS) are added as empty, so every day
+    produces the same output columns.
+    """
+    lazy = pl.scan_csv(path, separator=";", infer_schema=False, encoding="utf8")
+    present = lazy.collect_schema().names()  # reads only the header
+    missing = [c for c in OPTIONAL_COLUMNS if c not in present]
+    return lazy.with_columns(pl.lit(None, pl.String).alias(c) for c in missing)
 
 
 def filter_zurich_sbahn(raw: pl.LazyFrame) -> pl.LazyFrame:
