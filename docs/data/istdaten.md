@@ -45,7 +45,7 @@ One row per stop of a journey; the journey is the set of rows with the same `FAH
 | `AB_PROGNOSE` | departure forecast | `DD.MM.YYYY HH:MM:SS` | actual or forecast departure |
 | `AB_PROGNOSE_STATUS` | departure forecast status | enum | how reliable `AB_PROGNOSE` is |
 | `DURCHFAHRT_TF` | pass-through (true/false) | boolean | the vehicle passes this planned stop without stopping; null = false |
-| `SLOID` | Swiss Location ID | string | e.g. `ch:1:sloid:77990:0:01`; filled from the official stop register where the operator didn't send one |
+| `SLOID` | Swiss Location ID | string | e.g. `ch:1:sloid:77990:0:01`; filled from the official stop register where the operator didn't send one; the column is missing from files before 2025-10-13 |
 
 The cookbook's example header starts with an extra `_id` column that is not in the field table.
 

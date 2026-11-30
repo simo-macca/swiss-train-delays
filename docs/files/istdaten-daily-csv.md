@@ -4,7 +4,7 @@ The structure and logic of one daily IstDaten v2 file (`<YYYY-MM-DD>_istdaten.cs
 
 ## Format
 
-- UTF-8, `;`-separated, no quoting, LF line endings, one header line, 22 columns. The header was identical on all days.
+- UTF-8, `;`-separated, no quoting, LF line endings, one header line, 22 columns. The header was identical on all six days. Older files have only 21 columns: the `SLOID` column is missing from 2025-07-13 (the first v2 day in the monthly archive) to 2025-10-12 and present from 2025-10-13 on (checked on the first line of every archived day of October 2025 and the first and last day of each other month up to October 2026).
 - Large: a weekday is ~660-690 MB with ~2.6 million rows and ~155,000 journeys; a Saturday ~550 MB / 2.1 million rows, a Sunday ~430 MB / 1.7 million rows. Read it lazily or in a database engine, not all at once into memory.
 - Every value is text in the file. Let a reader infer types and it will guess `BPUIC` as an integer from the first rows, then fail on foreign IDs like `1300142LUINO1` further down: read all columns as text and convert explicitly.
 
@@ -34,7 +34,7 @@ The structure and logic of one daily IstDaten v2 file (`<YYYY-MM-DD>_istdaten.cs
 | `ANKUNFTSZEIT`, `ABFAHRTSZEIT` | first / last stop | `DD.MM.YYYY HH:MM` (16 characters) |
 | `AN_PROGNOSE`, `AB_PROGNOSE` | first / last stop, status `UNBEKANNT`, cancelled stops (always for trains, about half for bus and tram) | `DD.MM.YYYY HH:MM:SS` (19 characters on all six days) |
 | `AN_PROGNOSE_STATUS`, `AB_PROGNOSE_STATUS` | first / last stop | `REAL`, `PROGNOSE`, `GESCHAETZT`, `UNBEKANNT` |
-| `SLOID` | ~2% | `ch:1:sloid:<number>[:<area>:<platform>]` |
+| `SLOID` | ~2% (whole column missing before 2025-10-13) | `ch:1:sloid:<number>[:<area>:<platform>]` |
 
 Status shares (arrivals): `REAL` ~88-90%, `PROGNOSE` ~3-4%, `GESCHAETZT` ~1%, `UNBEKANNT` ~1%, empty ~6% (first stops). For trains at Swiss stops `REAL` is higher (~93-96%, lowest on the weekend).
 

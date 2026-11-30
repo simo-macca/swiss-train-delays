@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 2026-11-30: optional SLOID column
+
+- `trains.read_istdaten` adds columns from `OPTIONAL_COLUMNS` (`SLOID`, missing before 2025-10-13) as empty strings, so every day has the same output columns.
+
+## 2026-11-30: download pipeline (ROADMAP step 3)
+
+- `download.py` (network) and `pipeline.py` (download + ingest) are separate from the dataset modules; standard library only (urllib), no new dependency.
+- Train days: dataset page (no key) or CKAN API when `OTD_CKAN_KEY` is set; older days read out of the monthly archive ZIP with HTTP range requests (the archive server supports them), one day (~50 MB) at a time instead of the whole month (~1.5 GB).
+- Default `--ingest each`: clean each file right after its download; `--delete-raw` is opt-in (raw files are kept unless asked).
+- Weather: STAC asset list, `recent` plus the history decades covering `--from`; ETag kept in `<file>.etag` for conditional downloads.
+- User-Agent is a generic `open-data-downloader/1.0` (no personal or project details sent).
+
 ## 2026-11-29: label rules (user, option A for all three)
 
 - Clock-change hours: `local_to_utc` uses `ambiguous="null"`, `non_existent="null"`; rows flagged `has_clock_change_time`, no label.

@@ -43,6 +43,9 @@ def test_one_dataset_one_file(raw_dir, tmp_path):
         ["trains"],  # neither a CSV nor --all
         ["trains", "x.csv", "--all"],  # both
         ["trains", "x.csv", "--raw-dir", "elsewhere"],  # --raw-dir without --all
+        ["download", "trains"],  # --from missing
+        ["download", "trains", "--from", "2026-11-02", "--to", "2026-11-01"],  # --to before --from
+        ["download", "trains", "--from", "2026-11-01", "--ingest", "none", "--delete-raw"],
     ],
 )
 def test_bad_arguments_exit(argv):

@@ -1,9 +1,16 @@
-"""Command line: clean the raw files of one dataset, or of all, into Parquet.
+"""Command line: download the raw files and clean them into Parquet.
 
+    uv run python -m swiss_train_delays download trains --from 2026-10-01 --to 2026-10-31
+    uv run python -m swiss_train_delays download weather --from 2025-07-01
+    uv run python -m swiss_train_delays download all --from 2025-07-01 --delete-raw
     uv run python -m swiss_train_delays trains data/raw/trains/2026-11-24_istdaten.csv
     uv run python -m swiss_train_delays trains --all
     uv run python -m swiss_train_delays weather --all
     uv run python -m swiss_train_delays all
+
+`download` fetches the files (see download.py) and by default cleans each one right after it
+arrives (`--ingest each`; or `end`, `none`; see pipeline.py). The other commands only clean
+files that are already in data/raw/.
 
 Input for --all / all comes from <raw-dir>/<dataset>/ (default data/raw/trains/ and
 data/raw/weather/), output goes to <out-dir>/<dataset>/ (default data/processed/trains/ and
@@ -12,10 +19,11 @@ Each run prints a summary table per dataset.
 """
 
 import argparse
+from datetime import date, timedelta
 from pathlib import Path
 from types import ModuleType
 
-from swiss_train_delays import trains, weather
+from swiss_train_delays import pipeline, trains, weather
 from swiss_train_delays.common import PROCESSED_DIR, RAW_DIR, print_table
 
 # Each dataset module has FILE_PATTERN, ingest(csv, out_dir), ingest_all(raw_dir, out_dir) and
@@ -33,7 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--raw-dir",
         type=Path,
         default=RAW_DIR,
-        help="input root for --all / all; one subfolder per dataset",
+        help="raw files: input of --all / all, target of download; one subfolder per dataset",
     )
     common.add_argument(
         "--out-dir", type=Path, default=PROCESSED_DIR, help="output root; one subfolder per dataset"
@@ -45,7 +53,50 @@ def build_parser() -> argparse.ArgumentParser:
         source.add_argument("csv", type=Path, nargs="?", help=f"one {dataset.FILE_PATTERN} file")
         source.add_argument("--all", action="store_true", help=f"every {dataset.FILE_PATTERN} file")
     commands.add_parser("all", parents=[common], help="every file of every dataset under --raw-dir")
+
+    dl = commands.add_parser(
+        "download", parents=[common], help="download raw files, then clean them"
+    )
+    dl.add_argument("dataset", choices=[*DATASETS, "all"])
+    dl.add_argument(
+        "--from", dest="start", type=date.fromisoformat, required=True, help="first day, YYYY-MM-DD"
+    )
+    dl.add_argument(
+        "--to",
+        dest="end",
+        type=date.fromisoformat,
+        default=date.today() - timedelta(days=1),
+        help="last day (default: yesterday); weather always goes up to now",
+    )
+    dl.add_argument("--station", default="sma", help="MeteoSwiss station (default: sma)")
+    dl.add_argument("--ingest", choices=pipeline.INGEST_MODES, default="each")
+    dl.add_argument(
+        "--delete-raw", action="store_true", help="delete each train CSV once its Parquet exists"
+    )
+    dl.add_argument("--force", action="store_true", help="download again what already exists")
     return parser
+
+
+def run_download(name: str, args: argparse.Namespace) -> None:
+    """Download (and clean) one dataset, then print the summary and what was skipped/missing."""
+    raw_dir, out_dir = args.raw_dir / name, args.out_dir / name
+    if name == "trains":
+        report = pipeline.fetch_trains(
+            args.start, args.end, raw_dir, out_dir, args.ingest, args.delete_raw, args.force
+        )
+    else:
+        report = pipeline.fetch_weather(
+            args.station, args.start.year, raw_dir, out_dir, args.ingest, args.force
+        )
+    for out_path in report.written:
+        print(f"wrote {out_path}")
+    if report.written:
+        print_table(DATASETS[name].summary(report.written))
+    print(
+        f"{name}: {len(report.downloaded)} downloaded, {len(report.written)} cleaned, "
+        f"{len(report.skipped)} already there, {len(report.missing)} not available"
+        + (f" ({', '.join(report.missing)})" if report.missing else "")
+    )
 
 
 def run(name: str, args: argparse.Namespace) -> list[Path]:
@@ -64,6 +115,15 @@ def run(name: str, args: argparse.Namespace) -> list[Path]:
 def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "download":
+        if args.end < args.start:
+            parser.error("--to is before --from")
+        if args.delete_raw and args.ingest == "none":
+            parser.error("--delete-raw needs --ingest each or end (nothing would be cleaned)")
+        for name in DATASETS if args.dataset == "all" else [args.dataset]:
+            run_download(name, args)
+        return
+
     single_file = args.command != "all" and not args.all
     if single_file and args.raw_dir != RAW_DIR:
         parser.error("--raw-dir only works with --all or the all command")

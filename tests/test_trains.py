@@ -159,6 +159,20 @@ def test_summary_counts_clock_change_rows_and_implausible_delays(tmp_path):
     assert s.select("clock_change_rows", "implausible_delays").row(0) == (2, 2)
 
 
+def test_older_files_without_sloid_column_get_an_empty_one(tmp_path):
+    # Files from 2025-07-13 to 2025-10-12 have 21 columns: everything but the last, SLOID
+    old = tmp_path / "2025-08-01_istdaten.csv"
+    lines = SAMPLE.read_text(encoding="utf-8").splitlines()
+    old.write_text("\n".join(line.rsplit(";", 1)[0] for line in lines) + "\n", encoding="utf-8")
+    assert "SLOID" not in old.read_text(encoding="utf-8").splitlines()[0]
+
+    df = pl.read_parquet(ingest(old, tmp_path / "out"))
+    new = pl.read_parquet(ingest(SAMPLE, tmp_path / "out_new"))
+    assert df.columns == new.columns  # same output columns for every day
+    assert df["sloid"].null_count() == df.height
+    assert df.drop("sloid").equals(new.drop("sloid"))
+
+
 def test_local_to_utc_turns_clock_change_times_into_null():
     def convert(local: str):
         t = pl.lit(local).str.strptime(pl.Datetime("us"), "%Y-%m-%d %H:%M")
