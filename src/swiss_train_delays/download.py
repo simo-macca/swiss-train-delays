@@ -4,38 +4,38 @@ Sources (details in docs/api/):
 
 - Trains, recent days: the daily files linked on the ist-daten-v2 dataset page (about the last
   50 days). Their URLs come from the CKAN API when OTD_CKAN_KEY is set, otherwise from the
-  dataset page itself (no key needed).
+  links on the dataset page itself (no key needed).
 - Trains, older days: the monthly ZIP archive. The server accepts HTTP range requests, so a
   single day is read straight out of the ZIP (~50 MB) instead of downloading the whole month
   (~1.5 GB).
 - Weather: the STAC API of data.geo.admin.ch lists the files of a station; a file is only
   downloaded again when its ETag changed.
 
-Standard library only (urllib). Every request sends a User-Agent and follows redirects; network
-errors and HTTP 429/5xx are retried with exponential backoff. Files are written to `<name>.part`
-and renamed when complete, so an interrupted download never looks finished.
+HTTP goes through one shared httpx client (connections are reused, redirects followed, a
+User-Agent sent). Network errors and HTTP 429/5xx are retried by tenacity with exponential
+backoff and jitter. Files are written to `<name>.part` and renamed when complete, so an
+interrupted download never looks finished; disk errors raise LocalWriteError and are not retried.
 """
 
-import http.client
 import io
-import json
 import os
-import random
 import re
+import threading
 import time
-import urllib.error
-import urllib.request
 import zipfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable
 from datetime import date
-from email.message import Message
-from http.client import HTTPResponse
 from pathlib import Path
+from urllib.parse import urljoin
+
+import httpx
+from bs4 import BeautifulSoup
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential_jitter
 
 USER_AGENT = "open-data-downloader/1.0"  # the docs require a User-Agent; any value works
 TIMEOUT_S = 120
 RETRIES = 4  # attempts per request
-CHUNK = 8 * 2**20  # bytes per range request and per copy step
+CHUNK = 8 * 2**20  # bytes per range request and per write
 
 DATASET_PAGE = "https://data.opentransportdata.swiss/dataset/ist-daten-v2"
 CKAN_PACKAGE = "https://api.opentransportdata.swiss/ckan-api/package_show?id=ist-daten-v2"
@@ -43,10 +43,9 @@ CKAN_KEY_ENV = "OTD_CKAN_KEY"  # API key from https://api-manager.opentransportd
 ARCHIVE_ZIP = "https://archive.opentransportdata.swiss/istdaten/{y}/ist-daten-v2-{y}-{m:02d}.zip"
 STAC_ITEM = "https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-smn/items/{}"
 
-# Download links of daily files on the dataset page, e.g. .../download/2026-11-24_istdaten.csv
+# Download link of a daily file on the dataset page, e.g. .../download/2026-11-24_istdaten.csv
 DAILY_LINK = re.compile(
-    r'href="(https://data\.opentransportdata\.swiss/dataset/[^"]+/download/'
-    r'(\d{4}-\d{2}-\d{2})_istdaten\.csv)"',
+    r"^https://data\.opentransportdata\.swiss/dataset/.+/download/(\d{4}-\d{2}-\d{2})_istdaten\.csv$",
     re.IGNORECASE,
 )
 HISTORICAL_DECADE = re.compile(r"_h_historical_(\d{4})-(\d{4})\.csv$")
@@ -62,84 +61,83 @@ class LocalWriteError(Exception):
 
 # --- HTTP -------------------------------------------------------------------------------------
 
-
-def _open(request: urllib.request.Request) -> HTTPResponse:
-    """The single place that talks to the network (replaced in tests)."""
-    return urllib.request.urlopen(request, timeout=TIMEOUT_S)
-
-
-def _request(url: str, headers: dict[str, str] | None, secret: dict[str, str] | None):
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
-    for name, value in (secret or {}).items():
-        request.add_unredirected_header(name, value)  # not sent on to a redirect target
-    return request
+_client: httpx.Client | None = None
+# Set by the pipeline to stop running downloads quickly (checked between chunks), e.g. on Ctrl-C
+stop_downloads = threading.Event()
 
 
-def _with_retries[T](action: Callable[[], T]) -> T:
-    """Run a whole request (open and read) and retry it on transient failures.
-
-    Retried: network errors, broken connections while reading, HTTP 429 and 5xx, with
-    exponential backoff and jitter. Other HTTP errors (404, 401, 304 ...) are raised at once as
-    urllib.error.HTTPError.
-    """
-    for attempt in range(1, RETRIES + 1):
-        try:
-            return action()
-        except urllib.error.HTTPError as e:
-            e.close()
-            if e.code != 429 and e.code < 500 or attempt == RETRIES:
-                raise
-        except (urllib.error.URLError, OSError, http.client.HTTPException):
-            if attempt == RETRIES:
-                raise
-        time.sleep(2**attempt + random.random())
-    raise AssertionError("unreachable")
+def new_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
+    """An HTTP client with the project's settings; tests pass a mock transport."""
+    return httpx.Client(
+        headers={"User-Agent": USER_AGENT},
+        timeout=TIMEOUT_S,
+        follow_redirects=True,  # e.g. to the signed storage URL of a daily file
+        transport=transport,
+    )
 
 
-def fetch(url: str, headers: dict[str, str] | None = None, secret=None) -> HTTPResponse:
-    """GET url with retries for opening the connection; the caller reads and closes it.
+def client() -> httpx.Client:
+    """The shared HTTP client: one connection pool for the whole run (thread-safe)."""
+    global _client
+    if _client is None:
+        _client = new_client()
+    return _client
 
-    `secret` headers (e.g. Authorization) are not forwarded when the server redirects.
-    """
-    return _with_retries(lambda: _open(_request(url, headers, secret)))
+
+def _retryable(error: BaseException) -> bool:
+    """Network errors, 429 and 5xx are worth another try; 404, 401 ... are not."""
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code == 429 or error.response.status_code >= 500
+    return isinstance(error, httpx.TransportError)  # connect/read errors, timeouts
 
 
+retrying = retry(
+    retry=retry_if_exception(_retryable),
+    stop=stop_after_attempt(RETRIES),
+    wait=wait_exponential_jitter(multiplier=2, max=30),
+    sleep=lambda seconds: time.sleep(seconds),  # looked up at call time: tests replace it
+    reraise=True,
+)
+
+
+@retrying
 def fetch_bytes(
-    url: str, headers=None, secret=None, check: Callable[[HTTPResponse], None] | None = None
-) -> tuple[int, Message, bytes]:
-    """GET url and read the whole body, retrying both: returns (status, headers, body).
+    url: str,
+    headers: dict[str, str] | None = None,
+    check: Callable[[httpx.Response], None] | None = None,
+) -> httpx.Response:
+    """GET url and read the whole body (both retried); returns the read response.
 
-    `check` runs on the response before the body is read, so a wrong answer (e.g. a full file
-    instead of a range) fails without loading it.
+    `check` runs on the response before the body is read, so a wrong answer (e.g. a whole file
+    instead of a range) fails without downloading it. httpx drops an Authorization header when
+    a redirect leads to another host.
     """
-
-    def get() -> tuple[int, Message, bytes]:
-        with _open(_request(url, headers, secret)) as response:
-            if check:
-                check(response)
-            return response.status, response.headers, response.read()
-
-    return _with_retries(get)
+    with client().stream("GET", url, headers=headers) as response:
+        response.raise_for_status()  # HTTP errors first (404 is "not there", not "no ranges")
+        if check:
+            check(response)
+        response.read()
+        return response
 
 
-def fetch_json(url: str, headers=None, secret=None) -> dict:
-    return json.loads(fetch_bytes(url, headers, secret)[2])
+def fetch_json(url: str, headers: dict[str, str] | None = None) -> dict:
+    return fetch_bytes(url, headers).json()
 
 
 def fetch_text(url: str) -> str:
-    return fetch_bytes(url)[2].decode("utf-8", errors="replace")
+    return fetch_bytes(url).text
 
 
-def save_stream(source: io.BufferedIOBase, out_path: Path) -> Path:
-    """Copy a stream to out_path via `<name>.part`, so a broken download never looks finished.
+def save_chunks(chunks: Iterable[bytes], out_path: Path) -> Path:
+    """Write chunks to out_path via `<name>.part`, so a broken download never looks finished.
 
-    Reading `source` may raise network errors (retried by the caller); every local file
-    operation (open, write, close, rename) raises LocalWriteError instead, which is not retried.
-    A failed copy removes the `.part` file again.
+    Reading `chunks` may raise network errors (retried by the caller); every local file operation
+    (open, write, close, rename) raises LocalWriteError instead, which is not retried. A failed
+    copy removes the `.part` file again.
     """
     part = out_path.with_name(out_path.name + ".part")
 
-    def local(action, *args):
+    def local(action: Callable, *args):
         try:
             return action(*args)
         except OSError as e:
@@ -149,7 +147,9 @@ def save_stream(source: io.BufferedIOBase, out_path: Path) -> Path:
     f = local(open, part, "wb")
     try:
         try:
-            while chunk := source.read(CHUNK):
+            for chunk in chunks:
+                if stop_downloads.is_set():
+                    raise DownloadError(f"stopped while writing {out_path.name}")
                 local(f.write, chunk)
         finally:
             local(f.close)  # flushes the last buffered bytes: may fail on a full disk
@@ -160,17 +160,12 @@ def save_stream(source: io.BufferedIOBase, out_path: Path) -> Path:
     return out_path
 
 
+@retrying
 def download_file(url: str, out_path: Path, headers: dict[str, str] | None = None) -> Path:
-    """Download url to out_path (redirects are followed, e.g. to a signed storage URL).
-
-    A connection that breaks during the download restarts the whole file.
-    """
-
-    def get() -> Path:
-        with _open(_request(url, headers, None)) as response:
-            return save_stream(response, out_path)
-
-    return _with_retries(get)
+    """Stream url to out_path; a connection that breaks during the download restarts the file."""
+    with client().stream("GET", url, headers=headers) as response:
+        response.raise_for_status()
+        return save_chunks(response.iter_bytes(CHUNK), out_path)
 
 
 class RangeReader(io.RawIOBase):
@@ -183,13 +178,13 @@ class RangeReader(io.RawIOBase):
     def open(cls, url: str) -> "RangeReader":
         """Find the file size with a 1-byte range request (HEAD isn't allowed everywhere)."""
 
-        def check(response: HTTPResponse) -> None:
-            total = (response.headers.get("Content-Range") or "").rsplit("/", 1)[-1]
-            if response.status != 206 or not total.isdigit():
+        def check(response: httpx.Response) -> None:
+            total = response.headers.get("Content-Range", "").rsplit("/", 1)[-1]
+            if response.status_code != 206 or not total.isdigit():
                 raise DownloadError(f"{url}: the server doesn't support range requests")
 
-        _, headers, _ = fetch_bytes(url, {"Range": "bytes=0-0"}, check=check)
-        return cls(url, int(headers["Content-Range"].rsplit("/", 1)[-1]))
+        response = fetch_bytes(url, {"Range": "bytes=0-0"}, check=check)
+        return cls(url, int(response.headers["Content-Range"].rsplit("/", 1)[-1]))
 
     def readable(self) -> bool:
         return True
@@ -210,14 +205,14 @@ class RangeReader(io.RawIOBase):
         if end < self.pos:
             return 0
 
-        def check(response: HTTPResponse) -> None:
-            content_range = response.headers.get("Content-Range") or ""
-            if response.status != 206 or not content_range.startswith(f"bytes {self.pos}-"):
+        def check(response: httpx.Response) -> None:
+            content_range = response.headers.get("Content-Range", "")
+            if response.status_code != 206 or not content_range.startswith(f"bytes {self.pos}-"):
                 raise DownloadError(
-                    f"{self.url}: bad answer to a range request ({response.status})"
+                    f"{self.url}: bad answer to a range request ({response.status_code})"
                 )
 
-        _, _, data = fetch_bytes(self.url, {"Range": f"bytes={self.pos}-{end}"}, check=check)
+        data = fetch_bytes(self.url, {"Range": f"bytes={self.pos}-{end}"}, check=check).content
         if not 0 < len(data) <= len(buffer):
             raise DownloadError(f"{self.url}: range request returned {len(data)} bytes")
         buffer[: len(data)] = data
@@ -234,8 +229,13 @@ def train_file_name(day: date) -> str:
 
 
 def daily_files_from_page(html: str) -> dict[date, str]:
-    """Map day -> download URL from the HTML of the dataset page."""
-    return {date.fromisoformat(day): url for url, day in DAILY_LINK.findall(html)}
+    """Map day -> download URL from the links (`<a href>`) on the dataset page."""
+    files = {}
+    for link in BeautifulSoup(html, "html.parser").find_all("a", href=True):
+        url = urljoin(DATASET_PAGE, link["href"])  # also works if the page uses relative links
+        if match := DAILY_LINK.match(url):
+            files[date.fromisoformat(match.group(1))] = url
+    return files
 
 
 def daily_files_from_ckan(package: dict) -> dict[date, str]:
@@ -252,7 +252,7 @@ def list_daily_files() -> dict[date, str]:
     """The daily files currently on the dataset page: CKAN API with a key, else the page."""
     key = os.environ.get(CKAN_KEY_ENV)
     if key:
-        package = fetch_json(CKAN_PACKAGE, secret={"Authorization": f"Bearer {key}"})
+        package = fetch_json(CKAN_PACKAGE, {"Authorization": f"Bearer {key}"})
         return daily_files_from_ckan(package)
     return daily_files_from_page(fetch_text(DATASET_PAGE))
 
@@ -266,39 +266,32 @@ def archive_url(year: int, month: int) -> str:
     return ARCHIVE_ZIP.format(y=year, m=month)
 
 
-def iter_archive_days(
-    year: int, month: int, days: list[date], out_dir: Path
-) -> Iterator[tuple[date, Path | None]]:
-    """Extract the given days of one month from the archive ZIP, one after another.
+def archive_day(day: date, out_dir: Path) -> Path | None:
+    """Read one day out of its month's archive ZIP into `<out_dir>/<day>_istdaten.csv`.
 
-    Yields (day, path) as soon as a day is written, so the caller can process it before the
-    next one is read; (day, None) for a day that isn't in the ZIP. Raises DownloadError when the
-    month isn't archived (yet).
+    Only the ZIP's directory and that day's part are downloaded (range requests). Returns None
+    when the day isn't in the ZIP; raises DownloadError when the month isn't archived (yet) or
+    the ZIP is damaged. Safe to run for several days at once (one ZIP handle per call).
     """
-    url = archive_url(year, month)
+    url = archive_url(day.year, day.month)
     try:
         remote = io.BufferedReader(RangeReader.open(url), buffer_size=CHUNK)
-    except urllib.error.HTTPError as e:
-        raise DownloadError(f"{url}: HTTP {e.code}") from e
-    except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
-        raise DownloadError(f"{url}: {e}") from e
-    try:
         archive = zipfile.ZipFile(remote)
-    except (zipfile.BadZipFile, EOFError, ValueError) as e:  # e.g. truncated directory
-        raise DownloadError(f"{url}: not a valid ZIP ({e})") from e
+    except httpx.HTTPStatusError as e:
+        raise DownloadError(f"{url}: HTTP {e.response.status_code}") from e
+    except (httpx.HTTPError, zipfile.BadZipFile, EOFError, ValueError) as e:
+        raise DownloadError(f"{url}: {e}") from e
     with archive:
         members = {info.filename.lower(): info for info in archive.infolist()}
-        for day in days:
-            info = members.get(train_file_name(day))  # names are e.g. 2026-10-01_IstDaten.csv
-            if info is None:
-                yield day, None
-                continue
-            try:
-                with archive.open(info) as member:
-                    path = save_stream(member, out_dir / train_file_name(day))
-            except (zipfile.BadZipFile, EOFError) as e:  # corrupt member, bad CRC
-                raise DownloadError(f"{url}: {info.filename} is damaged ({e})") from e
-            yield day, path
+        info = members.get(train_file_name(day))  # names are e.g. 2026-10-01_IstDaten.csv
+        if info is None:
+            return None
+        try:
+            with archive.open(info) as member:
+                chunks = iter(lambda: member.read(CHUNK), b"")
+                return save_chunks(chunks, out_dir / train_file_name(day))
+        except (zipfile.BadZipFile, EOFError) as e:  # corrupt member, bad CRC
+            raise DownloadError(f"{url}: {info.filename} is damaged ({e})") from e
 
 
 # --- Weather ----------------------------------------------------------------------------------
@@ -323,6 +316,7 @@ def hourly_files(files: dict[str, str], station: str, first_year: int) -> dict[s
     return chosen
 
 
+@retrying
 def download_if_changed(url: str, out_path: Path) -> bool:
     """Download url unless the server's ETag equals the one saved next to out_path.
 
@@ -332,18 +326,12 @@ def download_if_changed(url: str, out_path: Path) -> bool:
     headers = {}
     if out_path.exists() and etag_path.exists():
         headers["If-None-Match"] = etag_path.read_text().strip()
-
-    def get() -> str | None:
-        with _open(_request(url, headers, None)) as response:
-            save_stream(response, out_path)
-            return response.headers.get("ETag")
-
-    try:
-        etag = _with_retries(get)
-    except urllib.error.HTTPError as e:
-        if e.code == 304:  # not modified
+    with client().stream("GET", url, headers=headers) as response:
+        if response.status_code == 304:  # not modified
             return False
-        raise
+        response.raise_for_status()
+        save_chunks(response.iter_bytes(CHUNK), out_path)
+        etag = response.headers.get("ETag")
     if etag:
         etag_path.write_text(etag)
     return True

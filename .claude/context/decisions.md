@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2026-12-01: HTTP libraries and parallel downloads (user)
+
+- `httpx` (one shared client, connection reuse), `tenacity` (retries) and `beautifulsoup4` (links on the dataset page) replace urllib, the own retry loop and the regex over raw HTML. Chosen as the most used libraries for each job (PyPI, last month: httpx ~835 M, tenacity ~423 M, beautifulsoup4 ~322 M downloads).
+- Train days are downloaded by `--workers` threads (default 4) and cleaned one at a time in the main thread. Measured on 4 archive days: 9 s with 1 worker, 8 s with 4; the main gain came from reusing the connection (about 2.2 s per archive day, against 5-6 s with urllib).
+- Parquet is written into a hidden temporary folder and moved into place (`common.write_parquet`), because Polars' writer threads can create the file after a failure is raised.
+
 ## 2026-12-01: staged train layer (user)
 
 - New layer `data/staged/trains/<day>.parquet`: every train row (`PRODUKT_ID = Zug`) with every column as text, zstd Parquet (~2 MB per day, measured 1.9 MB on 2026-09-20 against a 433 MB CSV). Cleaning reads it; `trains --all` rebuilds the whole output from it in seconds. All trains of Switzerland, not only the region, so a bigger region or other categories need no new download.
@@ -13,7 +19,7 @@ Newest first.
 
 ## 2026-11-30: download pipeline (ROADMAP step 3)
 
-- `download.py` (network) and `pipeline.py` (download + ingest) are separate from the dataset modules; standard library only (urllib), no new dependency.
+- `download.py` (network) and `pipeline.py` (download + ingest) are separate from the dataset modules; standard library only (urllib), no new dependency (replaced by httpx, tenacity and beautifulsoup4 on 2026-12-01).
 - Train days: dataset page (no key) or CKAN API when `OTD_CKAN_KEY` is set; older days read out of the monthly archive ZIP with HTTP range requests (the archive server supports them), one day (~50 MB) at a time instead of the whole month (~1.5 GB).
 - Default `--ingest each`: clean each file right after its download; `--delete-raw` was opt-in at first (raw files kept unless asked), replaced on 2026-12-01 by deleting by default with `--keep-raw` to opt out.
 - Weather: STAC asset list, `recent` plus the history decades covering `--from`; ETag kept in `<file>.etag` for conditional downloads.

@@ -60,6 +60,7 @@ def test_one_dataset_one_file(raw_dir, tmp_path):
         ["trains", "x.csv", "--raw-dir", "elsewhere"],  # --raw-dir without --all
         ["download", "trains"],  # --from missing
         ["download", "trains", "--from", "2026-11-02", "--to", "2026-11-01"],  # --to before --from
+        ["download", "trains", "--from", "2026-11-01", "--workers", "0"],
     ],
 )
 def test_bad_arguments_exit(argv):

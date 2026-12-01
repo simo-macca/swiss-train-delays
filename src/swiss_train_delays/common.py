@@ -1,5 +1,7 @@
 """Helpers shared by the dataset modules (`trains`, `weather`): folders, file lookup, writing."""
 
+import shutil
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -27,20 +29,22 @@ def find_files(raw_dir: str | Path, matches: Callable[[str], bool], what: str) -
 def write_parquet(data: pl.DataFrame | pl.LazyFrame, out_path: Path) -> Path:
     """Write a DataFrame, or stream a LazyFrame, to out_path; create the folder if needed.
 
-    Written to `<name>.part` first and renamed when complete, so an interrupted run (Ctrl-C,
-    full disk) never leaves a truncated file that looks finished.
+    Written into a hidden temporary folder next to out_path and moved into place when complete,
+    so an interrupted or failed run (Ctrl-C, full disk, a bad value) never leaves a truncated
+    file that looks finished. On failure the whole temporary folder is removed: Polars' writer
+    threads can still create their file a moment after the error is raised.
     """
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    part = out_path.with_name(out_path.name + ".part")
+    tmp_dir = Path(tempfile.mkdtemp(prefix=f".{out_path.name}.", dir=out_path.parent))
     try:
+        tmp_file = tmp_dir / out_path.name
         if isinstance(data, pl.LazyFrame):
-            data.sink_parquet(part)
+            data.sink_parquet(tmp_file)
         else:
-            data.write_parquet(part)
-        part.replace(out_path)
-    except BaseException:
-        part.unlink(missing_ok=True)
-        raise
+            data.write_parquet(tmp_file)
+        tmp_file.replace(out_path)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
     return out_path
 
 

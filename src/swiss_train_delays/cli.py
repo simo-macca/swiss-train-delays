@@ -32,6 +32,13 @@ from swiss_train_delays.common import PROCESSED_DIR, RAW_DIR, STAGED_DIR, print_
 DATASETS: dict[str, ModuleType] = {"trains": trains, "weather": weather}
 
 
+def positive_int(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m swiss_train_delays",
@@ -83,6 +90,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="keep the train CSVs (default: delete each one once its Parquet exists)",
     )
     dl.add_argument("--force", action="store_true", help="download again what already exists")
+    dl.add_argument(
+        "--workers",
+        type=positive_int,
+        default=pipeline.WORKERS,
+        help=f"train days downloaded at the same time (default: {pipeline.WORKERS})",
+    )
     return parser
 
 
@@ -99,6 +112,7 @@ def run_download(name: str, args: argparse.Namespace) -> None:
             args.keep_raw,
             args.force,
             args.staged_dir / name,
+            args.workers,
         )
     else:
         report = pipeline.fetch_weather(

@@ -2,6 +2,7 @@ import shutil
 from datetime import date
 from pathlib import Path
 
+import httpx
 import pytest
 
 from swiss_train_delays import download, pipeline
@@ -25,20 +26,18 @@ def fake_trains_source(monkeypatch):
         out_dir.mkdir(parents=True, exist_ok=True)
         return Path(shutil.copy(TRAINS_SAMPLE, out_dir / download.train_file_name(day)))
 
-    def iter_archive_days(year, month, days, out_dir):
-        if (year, month) != (ARCHIVED.year, ARCHIVED.month):
+    def archive_day(day, out_dir):
+        if (day.year, day.month) != (ARCHIVED.year, ARCHIVED.month):
             raise download.DownloadError("HTTP 404")
-        for day in days:
-            calls.append(("archive", day))
-            if day == ARCHIVED:
-                out_dir.mkdir(parents=True, exist_ok=True)
-                yield day, Path(shutil.copy(TRAINS_SAMPLE, out_dir / download.train_file_name(day)))
-            else:
-                yield day, None
+        calls.append(("archive", day))
+        if day != ARCHIVED:
+            return None
+        out_dir.mkdir(parents=True, exist_ok=True)
+        return Path(shutil.copy(TRAINS_SAMPLE, out_dir / download.train_file_name(day)))
 
     monkeypatch.setattr(download, "list_daily_files", lambda: {RECENT: "https://x/day.csv"})
     monkeypatch.setattr(download, "download_day", download_day)
-    monkeypatch.setattr(download, "iter_archive_days", iter_archive_days)
+    monkeypatch.setattr(download, "archive_day", archive_day)
     return calls
 
 
@@ -136,7 +135,7 @@ def test_failed_day_is_reported_and_the_run_continues(fake_trains_source, monkey
 
 def test_dataset_page_down_still_uses_the_archive(fake_trains_source, monkeypatch, tmp_path):
     def page_down():
-        raise OSError("connection refused")
+        raise httpx.ConnectError("connection refused")
 
     monkeypatch.setattr(download, "list_daily_files", page_down)
     report = pipeline.fetch_trains(ARCHIVED, ARCHIVED, tmp_path / "raw", tmp_path / "out")
@@ -189,3 +188,28 @@ def test_raw_csv_left_over_is_deleted_when_cleaned_from_staged(fake_trains_sourc
     (out / "2026-11-24.parquet").unlink()
     pipeline.fetch_trains(RECENT, RECENT, raw, out, staged_dir=staged)
     assert not (raw / "2026-11-24_istdaten.csv").exists()
+
+
+def test_at_most_workers_downloads_run_at_the_same_time(monkeypatch, tmp_path):
+    import threading
+    import time
+
+    days = [date(2026, 11, d) for d in range(1, 11)]
+    active, peak, lock = 0, 0, threading.Lock()
+
+    def slow_download(url, out_dir, day):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.01)
+        with lock:
+            active -= 1
+        out_dir.mkdir(parents=True, exist_ok=True)
+        return Path(shutil.copy(TRAINS_SAMPLE, out_dir / download.train_file_name(day)))
+
+    monkeypatch.setattr(download, "list_daily_files", lambda: {d: "https://x" for d in days})
+    monkeypatch.setattr(download, "download_day", slow_download)
+    report = pipeline.fetch_trains(days[0], days[-1], tmp_path / "raw", tmp_path / "out", workers=2)
+    assert peak <= 2 and len(report.written) == 10
+    assert [p.name for p in report.written] == sorted(p.name for p in report.written)

@@ -16,18 +16,22 @@ that is neither on the dataset page nor in the archive is reported as missing, a
 continues.
 """
 
-import http.client
+import itertools
 from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 
+import httpx
+
 from swiss_train_delays import download, trains, weather
 
 INGEST_MODES = ("each", "end", "none")
-# Download failures that make one file unavailable without stopping the run (HTTPError and
-# URLError are OSErrors). Local write errors are download.LocalWriteError and stop the run.
-NETWORK_ERRORS = (download.DownloadError, OSError, http.client.HTTPException)
+WORKERS = 4  # parallel downloads: fast, and still a light load on the servers
+# Download failures that make one file unavailable without stopping the run. Local write errors
+# are download.LocalWriteError and stop the run, like errors while cleaning.
+NETWORK_ERRORS = (download.DownloadError, httpx.HTTPError)
 
 
 @dataclass
@@ -77,9 +81,14 @@ def fetch_trains(
     keep_raw: bool = False,
     force: bool = False,
     staged_dir: Path | None = None,
+    workers: int = WORKERS,
 ) -> Report:
     """Download the train days start..end (recent days from the dataset page, older ones from
     the monthly archive) into raw_dir and clean them into out_dir.
+
+    Up to `workers` days are downloaded at the same time; each finished download is cleaned in
+    this thread, one day at a time, so memory use stays that of one day and at most `workers` + 1
+    raw CSVs are on disk.
 
     With staged_dir, each CSV is first kept as a compact staged copy (trains.stage) and cleaned
     from it; a day whose staged copy exists but whose output is missing is only cleaned again,
@@ -128,39 +137,47 @@ def fetch_trains(
             daily = download.list_daily_files()
         except NETWORK_ERRORS as e:  # the archive days can still be fetched
             print(f"dataset page not available, trying the archive only: {e}")
-    for day in [d for d in todo if d in daily]:
-        try:
-            csv = download.download_day(daily[day], raw_dir, day)
-        except NETWORK_ERRORS as e:
-            print(f"not available: {day}: {e}")
-            report.missing.append(day.isoformat())
-            continue
-        got(day, csv)  # errors while cleaning (e.g. disk full) stop the run
 
-    by_month: dict[tuple[int, int], list[date]] = {}
-    for day in [d for d in todo if d not in daily]:
-        by_month.setdefault((day.year, day.month), []).append(day)
-    for (year, month), days in sorted(by_month.items()):
-        handled: set[date] = set()
-        extracted = download.iter_archive_days(year, month, days, raw_dir)
-        try:
-            while True:
+    def fetch(day: date) -> Path | None:
+        if day in daily:
+            return download.download_day(daily[day], raw_dir, day)
+        return download.archive_day(day, raw_dir)  # None: not in the archive
+
+    # Sliding window: at most `workers` downloads in flight, so raw CSVs can't pile up while the
+    # main thread cleans; a new day starts only when an earlier one has been handled.
+    queue = iter(todo)
+    pool = ThreadPoolExecutor(max_workers=workers)
+    running: dict[Future, date] = {}
+    try:
+        for day in itertools.islice(queue, workers):
+            running[pool.submit(fetch, day)] = day
+        while running:
+            finished, _ = wait(running, return_when=FIRST_COMPLETED)
+            for job in finished:
+                day = running.pop(job)
                 try:  # only the download is guarded; cleaning errors stop the run
-                    day, csv = next(extracted)
-                except StopIteration:
-                    break
+                    csv = job.result()
                 except NETWORK_ERRORS as e:
-                    print(f"not available: {e}")
-                    report.missing += [d.isoformat() for d in days if d not in handled]
-                    break
-                handled.add(day)
-                if csv is None:
+                    print(f"not available: {day}: {e}")
                     report.missing.append(day.isoformat())
+                    csv = None
                 else:
-                    got(day, csv)
-        finally:
-            extracted.close()  # closes the archive also when cleaning fails
+                    if csv is None:
+                        report.missing.append(day.isoformat())
+                    else:
+                        got(day, csv)
+                for next_day in itertools.islice(queue, 1):
+                    running[pool.submit(fetch, next_day)] = next_day
+    except BaseException:
+        download.stop_downloads.set()  # running downloads stop at their next chunk
+        raise
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+        download.stop_downloads.clear()
 
+    report.missing.sort()
+    report.downloaded.sort()
+    report.written.sort()
     ingester.finish(not keep_raw)
     return report
 
