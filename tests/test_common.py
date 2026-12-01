@@ -1,7 +1,9 @@
+import os
+
 import polars as pl
 import pytest
 
-from swiss_train_delays.common import write_parquet
+from swiss_train_delays.common import load_env_file, write_parquet
 
 
 def test_write_parquet_leaves_no_truncated_file_on_failure(tmp_path):
@@ -15,3 +17,28 @@ def test_write_parquet_writes_the_final_file(tmp_path):
     out = write_parquet(pl.DataFrame({"x": [1]}), tmp_path / "sub" / "day.parquet")
     assert pl.read_parquet(out)["x"].to_list() == [1]
     assert [p.name for p in out.parent.iterdir()] == ["day.parquet"]
+
+
+def test_env_file_sets_missing_variables_only(tmp_path, monkeypatch):
+    # a copy of the environment, restored after the test (nothing leaks into other tests)
+    monkeypatch.setattr(os, "environ", {"ALREADY_SET": "from shell"})
+    env = tmp_path / ".env"
+    env.write_text(
+        "# comment\n"
+        'OTD_CKAN_KEY="abc123"\n'
+        "ALREADY_SET=from file\n"
+        "EMPTY=\n"
+        "export EXPORTED=yes\n"
+        "WITH_COMMENT=value  # my note\n"
+        "QUOTED_HASH='a#b'\n"
+        "\n"
+    )
+    assert load_env_file(env) == ["OTD_CKAN_KEY", "EXPORTED", "WITH_COMMENT", "QUOTED_HASH"]
+    assert os.environ == {
+        "ALREADY_SET": "from shell",
+        "OTD_CKAN_KEY": "abc123",
+        "EXPORTED": "yes",
+        "WITH_COMMENT": "value",
+        "QUOTED_HASH": "a#b",
+    }
+    assert load_env_file(tmp_path / "missing.env") == []

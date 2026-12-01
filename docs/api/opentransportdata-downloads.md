@@ -43,8 +43,8 @@ CKAN is the catalogue software behind data.opentransportdata.swiss. Its API retu
 
 ### Getting a key
 
-1. Register at <https://api-manager.opentransportdata.swiss/> (email, name, password with at least 12 characters, a number and a special character).
-2. Create an application, pick the API ("CKAN"), "access with this plan", add it to the app. One key per API.
+1. Register at <https://api-manager.opentransportdata.swiss/> (email, surname, first name, password with at least 12 characters, a number and a special character).
+2. Create an application, pick the API ("CKAN": "read more", then "access with this plan") and add it to the application ("Select an App"). One key per API.
 3. Keep the key secret: store it in an environment variable or a git-ignored `.env` file, never in code.
 
 Every request should also send a `User-Agent` (any value), allow redirects and may send `Accept-Encoding: gzip, br, deflate`.

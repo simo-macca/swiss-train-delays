@@ -24,7 +24,13 @@ from pathlib import Path
 from types import ModuleType
 
 from swiss_train_delays import pipeline, trains, weather
-from swiss_train_delays.common import PROCESSED_DIR, RAW_DIR, STAGED_DIR, print_table
+from swiss_train_delays.common import (
+    PROCESSED_DIR,
+    RAW_DIR,
+    STAGED_DIR,
+    load_env_file,
+    print_table,
+)
 
 # Each dataset module has FILE_PATTERN, ingest(path, out_dir, staged_dir),
 # ingest_all(raw_dir, out_dir, staged_dir) and summary(paths); the command name is also the name
@@ -145,6 +151,7 @@ def run(name: str, args: argparse.Namespace) -> list[Path]:
 def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
+    load_env_file()  # e.g. OTD_CKAN_KEY from a local .env (see .env.example)
     if args.command == "download":
         if args.end < args.start:
             parser.error("--to is before --from")

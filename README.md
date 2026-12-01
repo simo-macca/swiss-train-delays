@@ -45,7 +45,24 @@ uv run python -m swiss_train_delays download trains --from 2026-10-01 --to 2026-
 - **Trains:** every day from `--from` to `--to` (default: yesterday). The last ~50 days come from the dataset page, older days are read out of the monthly archive ZIP one day at a time (~50 MB per day instead of ~1.5 GB per month). Days whose Parquet already exists are skipped; days that aren't published (yet) or fail to download (after 4 attempts with growing waits) are listed as not available and the run goes on, so running the same command again fetches only what is still missing.
 - **Weather:** the hourly files of `--station` (default `sma`) covering `--from` until now: the current year (`recent`) and the needed history decade. A file is only downloaded again when it changed on the server (its ETag is kept next to it as `.etag`).
 - **Options:** `--ingest each` (default: clean each file right after its download), `end` (download everything, then clean) or `none` (only download); each train CSV is deleted once its Parquet exists (also CSVs that were already in `data/raw/trains/`), so a long history needs only a few raw days (at most `--workers` + 1, ~670 MB each) on disk at a time; `--keep-raw` keeps them (with `--ingest none` they are always kept); `--force` downloads again; `--workers` sets how many train days are downloaded at the same time (default 4); `--raw-dir` / `--staged-dir` / `--out-dir` as below.
-- **API key (optional):** with `OTD_CKAN_KEY` set in the environment, the list of recent days comes from the CKAN API instead of the dataset page ([how to get a key](docs/api/opentransportdata-downloads.md#getting-a-key)). Never commit the key; `.env` files are git-ignored.
+- **API key (optional):** with `OTD_CKAN_KEY` set, the list of recent days comes from the CKAN API instead of the dataset page; see [API key](#api-key-optional) below.
+
+### API key (optional)
+
+Without a key everything works: the recent train days are found through the links on the dataset page. With a key they come from the CKAN API, which returns JSON instead of a web page. To get and use one:
+
+1. Register at <https://api-manager.opentransportdata.swiss/> with your email, surname, first name and a password (at least 12 characters, with a number and a special character).
+2. Create an application.
+3. Choose the **CKAN** API ("read more", then "access with this plan") and add it to your application ("Select an App"). One key per API.
+4. In the project folder, copy the template and put the key after `OTD_CKAN_KEY=`:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+5. Run the download as usual (e.g. `uv run python -m swiss_train_delays download trains --from <yesterday>`); the key is read from `.env` automatically. `.env` is git-ignored and must never be committed; a variable already set in your shell wins over `.env`.
+
+Limits per key (from the provider): 50 requests per minute and 20,000 per day; a run makes one CKAN request.
 
 ### Three data layers for trains
 

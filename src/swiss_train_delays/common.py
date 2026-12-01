@@ -1,5 +1,6 @@
 """Helpers shared by the dataset modules (`trains`, `weather`): folders, file lookup, writing."""
 
+import os
 import shutil
 import tempfile
 from collections.abc import Callable
@@ -52,3 +53,30 @@ def print_table(df: pl.DataFrame) -> None:
     """Print a summary table in full: all rows, file names not cut."""
     with pl.Config(tbl_rows=-1, tbl_width_chars=140, fmt_str_lengths=60):
         print(df)
+
+
+def load_env_file(path: str | Path = ".env") -> list[str]:
+    """Read `KEY=value` lines from a local, git-ignored .env file into the environment.
+
+    Understands the usual forms: `KEY=value`, `export KEY=value`, `KEY="value"` / `KEY='value'`
+    and `KEY=value  # comment`. Variables that are already set win; empty values, blank lines
+    and comment lines are skipped. Returns the names that were set. No file, no-op.
+    """
+    path = Path(path)
+    if not path.is_file():
+        return []
+    loaded = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = (part.strip() for part in line.split("=", 1))
+        name = name.removeprefix("export ").strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]  # quoted: keep everything inside, also '#'
+        else:
+            value = value.split(" #", 1)[0].strip()  # unquoted: cut an inline comment
+        if name and value and name not in os.environ:
+            os.environ[name] = value
+            loaded.append(name)
+    return loaded

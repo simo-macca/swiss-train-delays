@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-12-01: .env for the API key (user)
+
+- `common.load_env_file` reads a local `.env` (git-ignored) at the start of every command; shell variables win. `.env.example` documents `OTD_CKAN_KEY`. No python-dotenv dependency: a few lines suffice for `KEY=value`.
+
 ## 2026-12-01: HTTP libraries and parallel downloads (user)
 
 - `httpx` (one shared client, connection reuse), `tenacity` (retries) and `beautifulsoup4` (links on the dataset page) replace urllib, the own retry loop and the regex over raw HTML. Chosen as the most used libraries for each job (PyPI, last month: httpx ~835 M, tenacity ~423 M, beautifulsoup4 ~322 M downloads).
