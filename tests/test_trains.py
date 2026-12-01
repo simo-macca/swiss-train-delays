@@ -12,6 +12,7 @@ from swiss_train_delays.trains import (
     local_to_utc,
     normalise_stop_id,
     read_istdaten,
+    stage,
     summary,
 )
 
@@ -171,6 +172,22 @@ def test_older_files_without_sloid_column_get_an_empty_one(tmp_path):
     assert df.columns == new.columns  # same output columns for every day
     assert df["sloid"].null_count() == df.height
     assert df.drop("sloid").equals(new.drop("sloid"))
+
+
+def test_staged_copy_keeps_all_trains_and_cleans_the_same(tmp_path):
+    raw = tmp_path / "2026-11-24_istdaten.csv"
+    raw.write_bytes(SAMPLE.read_bytes())
+    staged = stage(raw, tmp_path / "staged")
+    assert staged == tmp_path / "staged" / "2026-11-24.parquet"
+
+    kept = pl.read_parquet(staged)
+    assert set(kept["PRODUKT_ID"]) == {"Zug"}  # the bus of the sample is dropped
+    assert set(kept["FAHRT_BEZEICHNER"]) >= {"test:bern-s1", "test:ic"}  # all trains, any region
+    assert all(dtype == pl.String for dtype in kept.schema.values())  # still raw text
+
+    from_csv = pl.read_parquet(ingest(raw, tmp_path / "a"))
+    from_staged = pl.read_parquet(ingest(staged, tmp_path / "b"))
+    assert from_staged.equals(from_csv)
 
 
 def test_local_to_utc_turns_clock_change_times_into_null():

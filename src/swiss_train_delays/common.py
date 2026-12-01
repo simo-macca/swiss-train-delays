@@ -6,6 +6,7 @@ from pathlib import Path
 import polars as pl
 
 RAW_DIR = Path("data/raw")  # downloaded source files, one subfolder per dataset
+STAGED_DIR = Path("data/staged")  # compact copies of the raw files (trains only), per dataset
 PROCESSED_DIR = Path("data/processed")  # Parquet output, one subfolder per dataset
 
 
@@ -24,12 +25,22 @@ def find_files(raw_dir: str | Path, matches: Callable[[str], bool], what: str) -
 
 
 def write_parquet(data: pl.DataFrame | pl.LazyFrame, out_path: Path) -> Path:
-    """Write a DataFrame, or stream a LazyFrame, to out_path; create the folder if needed."""
+    """Write a DataFrame, or stream a LazyFrame, to out_path; create the folder if needed.
+
+    Written to `<name>.part` first and renamed when complete, so an interrupted run (Ctrl-C,
+    full disk) never leaves a truncated file that looks finished.
+    """
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    if isinstance(data, pl.LazyFrame):
-        data.sink_parquet(out_path)
-    else:
-        data.write_parquet(out_path)
+    part = out_path.with_name(out_path.name + ".part")
+    try:
+        if isinstance(data, pl.LazyFrame):
+            data.sink_parquet(part)
+        else:
+            data.write_parquet(part)
+        part.replace(out_path)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
     return out_path
 
 

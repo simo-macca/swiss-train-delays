@@ -8,9 +8,12 @@ Ingest modes (`ingest`):
 - "end": download everything first, then clean all files.
 - "none": only download.
 
-A train day is skipped when its Parquet already exists (or, without ingest, its CSV), unless
-`force` is set; a day that is neither on the dataset page nor in the archive is reported as
-missing, and the run continues.
+With `staged_dir`, every train CSV is first kept as a compact staged copy (trains.stage) and
+cleaned from it. A train day is skipped when its output exists (and, with `staged_dir`, its
+staged copy; without ingest: its CSV or staged copy), unless `force` is set. A day with a staged
+copy but no output is cleaned again right away, without downloading (also in "end" mode). A day
+that is neither on the dataset page nor in the archive is reported as missing, and the run
+continues.
 """
 
 import http.client
@@ -73,19 +76,41 @@ def fetch_trains(
     ingest: str = "each",
     keep_raw: bool = False,
     force: bool = False,
+    staged_dir: Path | None = None,
 ) -> Report:
     """Download the train days start..end (recent days from the dataset page, older ones from
-    the monthly archive) into raw_dir and clean them into out_dir."""
+    the monthly archive) into raw_dir and clean them into out_dir.
+
+    With staged_dir, each CSV is first kept as a compact staged copy (trains.stage) and cleaned
+    from it; a day whose staged copy exists but whose output is missing is only cleaned again,
+    without downloading.
+    """
     report = Report()
-    ingester = _Ingester(ingest, trains.ingest, out_dir, report)
+    ingester = _Ingester(
+        ingest, lambda csv, out: trains.ingest(csv, out, staged_dir), out_dir, report
+    )
+
+    def staged(day: date) -> Path | None:
+        return None if staged_dir is None else staged_dir / f"{day.isoformat()}.parquet"
 
     def done(day: date) -> bool:
-        """Nothing left to do: the Parquet exists, or without ingest the CSV does."""
+        """Nothing left to do: output (and staged copy) exist, or without ingest the CSV does."""
         csv = raw_dir / download.train_file_name(day)
-        return csv.exists() if ingest == "none" else (out_dir / trains.output_name(csv)).exists()
+        if ingest == "none":
+            return csv.exists() or bool(staged(day) and staged(day).exists())
+        output_ok = (out_dir / trains.output_name(csv)).exists()
+        return output_ok and (staged(day) is None or staged(day).exists())
 
     todo = [d for d in days_between(start, end) if force or not done(d)]
     report.skipped += [d.isoformat() for d in days_between(start, end) if d not in todo]
+
+    # Days with a staged copy only need cleaning again (e.g. after a rule change)
+    if ingest != "none":
+        for day in [d for d in todo if not force and staged(d) and staged(d).exists()]:
+            todo.remove(day)
+            report.written.append(trains.ingest(staged(day), out_dir))
+            if not keep_raw:  # a raw CSV left from an earlier run isn't needed any more
+                (raw_dir / download.train_file_name(day)).unlink(missing_ok=True)
 
     def got(day: date, csv: Path) -> None:
         report.downloaded.append(csv)

@@ -159,3 +159,33 @@ def test_disk_full_stops_the_run(fake_trains_source, monkeypatch, tmp_path):
     monkeypatch.setattr(download, "download_day", disk_full)
     with pytest.raises(download.LocalWriteError):
         pipeline.fetch_trains(RECENT, RECENT, tmp_path / "raw", tmp_path / "out")
+
+
+def test_staged_copy_is_kept_and_used_to_clean_again(fake_trains_source, tmp_path):
+    raw, out, staged = tmp_path / "raw", tmp_path / "out", tmp_path / "staged"
+    pipeline.fetch_trains(RECENT, RECENT, raw, out, staged_dir=staged)
+    assert (staged / "2026-11-24.parquet").exists()
+    assert not (raw / "2026-11-24_istdaten.csv").exists()  # raw deleted, staged copy kept
+
+    (out / "2026-11-24.parquet").unlink()  # e.g. after a rule change
+    fake_trains_source.clear()
+    report = pipeline.fetch_trains(RECENT, RECENT, raw, out, staged_dir=staged)
+    assert fake_trains_source == []  # cleaned from the staged copy, no download
+    assert [p.name for p in report.written] == ["2026-11-24.parquet"]
+
+
+def test_day_without_staged_copy_is_downloaded_again(fake_trains_source, tmp_path):
+    raw, out, staged = tmp_path / "raw", tmp_path / "out", tmp_path / "staged"
+    pipeline.fetch_trains(RECENT, RECENT, raw, out)  # older run, without staged layer
+    fake_trains_source.clear()
+    pipeline.fetch_trains(RECENT, RECENT, raw, out, staged_dir=staged)
+    assert fake_trains_source == [("page", RECENT)]
+    assert (staged / "2026-11-24.parquet").exists()
+
+
+def test_raw_csv_left_over_is_deleted_when_cleaned_from_staged(fake_trains_source, tmp_path):
+    raw, out, staged = tmp_path / "raw", tmp_path / "out", tmp_path / "staged"
+    pipeline.fetch_trains(RECENT, RECENT, raw, out, keep_raw=True, staged_dir=staged)
+    (out / "2026-11-24.parquet").unlink()
+    pipeline.fetch_trains(RECENT, RECENT, raw, out, staged_dir=staged)
+    assert not (raw / "2026-11-24_istdaten.csv").exists()

@@ -28,6 +28,21 @@ def test_all_writes_one_folder_per_dataset(raw_dir, tmp_path, capsys):
         "weather/sma_h_recent.parquet",
     ]
     assert "share_delayed" in capsys.readouterr().out  # the train summary was printed
+    # the train day was also kept as a compact staged copy (default data/staged, in tmp_path)
+    assert [p.name for p in (tmp_path / "data" / "staged" / "trains").iterdir()] == [
+        "2026-11-24.parquet"
+    ]
+
+
+def test_trains_all_rebuilds_from_the_staged_layer_without_raw_files(raw_dir, tmp_path):
+    out, staged = tmp_path / "processed", tmp_path / "staged"
+    args = ["--raw-dir", str(raw_dir), "--out-dir", str(out), "--staged-dir", str(staged)]
+    main(["trains", "--all", *args])
+    (raw_dir / "trains" / "2026-11-24_istdaten.csv").unlink()
+    (out / "trains" / "2026-11-24.parquet").unlink()
+
+    main(["trains", "--all", *args])  # no raw CSV left: cleaned from the staged copy
+    assert (out / "trains" / "2026-11-24.parquet").exists()
 
 
 def test_one_dataset_one_file(raw_dir, tmp_path):

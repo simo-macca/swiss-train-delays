@@ -24,10 +24,11 @@ from pathlib import Path
 from types import ModuleType
 
 from swiss_train_delays import pipeline, trains, weather
-from swiss_train_delays.common import PROCESSED_DIR, RAW_DIR, print_table
+from swiss_train_delays.common import PROCESSED_DIR, RAW_DIR, STAGED_DIR, print_table
 
-# Each dataset module has FILE_PATTERN, ingest(csv, out_dir), ingest_all(raw_dir, out_dir) and
-# summary(paths); the command name is also the name of its input and output subfolders.
+# Each dataset module has FILE_PATTERN, ingest(path, out_dir, staged_dir),
+# ingest_all(raw_dir, out_dir, staged_dir) and summary(paths); the command name is also the name
+# of its raw, staged and output subfolders.
 DATASETS: dict[str, ModuleType] = {"trains": trains, "weather": weather}
 
 
@@ -45,6 +46,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     common.add_argument(
         "--out-dir", type=Path, default=PROCESSED_DIR, help="output root; one subfolder per dataset"
+    )
+    common.add_argument(
+        "--staged-dir",
+        type=Path,
+        default=STAGED_DIR,
+        help="compact copies of the train files; one subfolder per dataset",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     for name, dataset in DATASETS.items():
@@ -84,7 +91,14 @@ def run_download(name: str, args: argparse.Namespace) -> None:
     raw_dir, out_dir = args.raw_dir / name, args.out_dir / name
     if name == "trains":
         report = pipeline.fetch_trains(
-            args.start, args.end, raw_dir, out_dir, args.ingest, args.keep_raw, args.force
+            args.start,
+            args.end,
+            raw_dir,
+            out_dir,
+            args.ingest,
+            args.keep_raw,
+            args.force,
+            args.staged_dir / name,
         )
     else:
         report = pipeline.fetch_weather(
@@ -103,11 +117,11 @@ def run_download(name: str, args: argparse.Namespace) -> None:
 
 def run(name: str, args: argparse.Namespace) -> list[Path]:
     """Clean one file or all files of one dataset, print what was written and the summary."""
-    dataset, out_dir = DATASETS[name], args.out_dir / name
+    dataset, out_dir, staged_dir = DATASETS[name], args.out_dir / name, args.staged_dir / name
     if args.command == "all" or args.all:
-        out_paths = dataset.ingest_all(args.raw_dir / name, out_dir)
+        out_paths = dataset.ingest_all(args.raw_dir / name, out_dir, staged_dir)
     else:
-        out_paths = [dataset.ingest(args.csv, out_dir)]
+        out_paths = [dataset.ingest(args.csv, out_dir, staged_dir)]
     for out_path in out_paths:
         print(f"wrote {out_path}")
     print_table(dataset.summary(out_paths))

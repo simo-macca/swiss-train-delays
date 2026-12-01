@@ -25,7 +25,8 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - Never commit anything under `data/`; never load a full IstDaten CSV (~670 MB) eagerly or into pandas. Use Polars lazy scans or DuckDB.
 - Tests use tiny hand-made fixtures in `tests/fixtures/`, never the real files, and never the network: download tests replace `download._open` with a fake server.
 - Data questions (region filter, time zones, ID formats) are the user's decisions: record them in `NOTES.md` and ask, don't guess.
-- Raw files go to `data/raw/<dataset>/`, output to `data/processed/<dataset>/` (`trains`, `weather`).
+- Raw files go to `data/raw/<dataset>/`, the compact train copies to `data/staged/trains/`, output to `data/processed/<dataset>/` (`trains`, `weather`). Rebuild the output from `data/staged/` rather than downloading again.
+- Tests run inside their own temporary folder (`tests/conftest.py`), so relative default paths never touch the real `data/`.
 - A new type of data file (not every new download) gets a generic description in `docs/files/`.
 - Markdown: one paragraph or list item per line; break a line only where the structure needs it, never because of a length limit.
 

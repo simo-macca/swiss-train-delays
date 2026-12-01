@@ -2,6 +2,11 @@
 
 Newest first.
 
+## 2026-12-01: staged train layer (user)
+
+- New layer `data/staged/trains/<day>.parquet`: every train row (`PRODUKT_ID = Zug`) with every column as text, zstd Parquet (~2 MB per day, measured 1.9 MB on 2026-09-20 against a 433 MB CSV). Cleaning reads it; `trains --all` rebuilds the whole output from it in seconds. All trains of Switzerland, not only the region, so a bigger region or other categories need no new download.
+- Why: raw train CSVs are now deleted by default, so without this layer every rule change would mean downloading the history again.
+
 ## 2026-11-30: optional SLOID column
 
 - `trains.read_istdaten` adds columns from `OPTIONAL_COLUMNS` (`SLOID`, missing before 2025-10-13) as empty strings, so every day has the same output columns.
