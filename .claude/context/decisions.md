@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-12-01: one download run at a time
+
+- `download` and the clean commands hold `common.exclusive_lock` on `<raw-dir>/.run.lock` (fcntl.flock, released by the OS when the process ends). Two simultaneous runs had written the same raw CSV and produced a mixed-up file (2025-10-17). fcntl is Unix-only (macOS, Linux CI) and imported inside the function: on Windows the package works without the lock.
+
 ## 2026-12-01: Typer for the command line (user)
 
 - `cli.py` uses Typer (0.29, bundles its Click core and brings rich and pydantic) instead of argparse: options are type-hinted parameters (dates, enums, `--workers` min 1), help is formatted, tests use `CliRunner`. Click is used more overall (PyPI, last month: ~1.13 B downloads against ~310 M for Typer, partly because other tools, Typer included, depend on it), but for a typed Python 3.12 project Typer is the common modern choice and needs less code.

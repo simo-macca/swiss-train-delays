@@ -3,7 +3,12 @@ import os
 import polars as pl
 import pytest
 
-from swiss_train_delays.common import load_env_file, write_parquet
+from swiss_train_delays.common import (
+    AlreadyRunning,
+    exclusive_lock,
+    load_env_file,
+    write_parquet,
+)
 
 
 def test_write_parquet_leaves_no_truncated_file_on_failure(tmp_path):
@@ -42,3 +47,13 @@ def test_env_file_sets_missing_variables_only(tmp_path, monkeypatch):
         "QUOTED_HASH": "a#b",
     }
     assert load_env_file(tmp_path / "missing.env") == []
+
+
+def test_only_one_run_can_hold_the_lock(tmp_path):
+    lock = tmp_path / "raw" / ".download.lock"
+    with exclusive_lock(lock):
+        with pytest.raises(AlreadyRunning, match="already working"):
+            with exclusive_lock(lock):
+                pass
+    with exclusive_lock(lock):  # free again once the first run ended
+        pass

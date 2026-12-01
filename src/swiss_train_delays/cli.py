@@ -15,6 +15,8 @@ are already on disk: raw files in <raw-dir>/<dataset>/ and the staged train copi
 per dataset. A local .env (see .env.example) is read first, e.g. for OTD_CKAN_KEY.
 """
 
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
@@ -28,9 +30,13 @@ from swiss_train_delays.common import (
     PROCESSED_DIR,
     RAW_DIR,
     STAGED_DIR,
+    AlreadyRunning,
+    exclusive_lock,
     load_env_file,
     print_table,
 )
+
+LOCK_FILE = ".run.lock"  # in --raw-dir: one run at a time (download or clean) per data folder
 
 # Each dataset module has FILE_PATTERN, ingest(path, out_dir, staged_dir),
 # ingest_all(raw_dir, out_dir, staged_dir) and summary(paths); the command name is also the name
@@ -75,6 +81,22 @@ def _fail(message: str) -> NoReturn:
     raise typer.Exit(code=2)
 
 
+@contextmanager
+def _one_run_at_a_time(raw_dir: Path) -> Iterator[None]:
+    """Hold the lock on the data folder for the whole command, or stop with a clear message.
+
+    Only taking the lock is guarded here; errors of the command itself pass through unchanged.
+    """
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(exclusive_lock(raw_dir / LOCK_FILE))
+        except AlreadyRunning as e:
+            _fail(str(e))
+        except OSError as e:  # e.g. the lock file can't be created in a read-only folder
+            _fail(f"can't lock {raw_dir}: {e}")
+        yield
+
+
 def _clean(name: str, csv: Path | None, raw_dir: Path, staged_dir: Path, out_dir: Path) -> None:
     """Clean one file (csv) or all files of one dataset, print what was written and the summary."""
     dataset = DATASETS[name]
@@ -105,7 +127,8 @@ def _add_clean_command(name: str) -> None:
             _fail("give either one CSV file or --all")
         if csv is not None and raw_dir != RAW_DIR:
             _fail("--raw-dir only works with --all or the all command")
-        _clean(name, csv, raw_dir, staged_dir, out_dir)
+        with _one_run_at_a_time(raw_dir):
+            _clean(name, csv, raw_dir, staged_dir, out_dir)
 
     app.command(name, help=f"Clean {name} files into Parquet.")(command)
 
@@ -118,8 +141,9 @@ for _name in DATASETS:
 def clean_all(
     raw_dir: RawDir = RAW_DIR, staged_dir: StagedDir = STAGED_DIR, out_dir: OutDir = PROCESSED_DIR
 ) -> None:
-    for name in DATASETS:
-        _clean(name, None, raw_dir, staged_dir, out_dir)
+    with _one_run_at_a_time(raw_dir):
+        for name in DATASETS:
+            _clean(name, None, raw_dir, staged_dir, out_dir)
 
 
 @app.command(help="Download raw files, then clean them.")
@@ -161,6 +185,36 @@ def download(
     last = end.date() if end else date.today() - timedelta(days=1)
     if last < first:
         _fail("--to is before --from")
+    with _one_run_at_a_time(raw_dir):
+        _download(
+            dataset,
+            first,
+            last,
+            station,
+            ingest,
+            keep_raw,
+            force,
+            workers,
+            raw_dir,
+            staged_dir,
+            out_dir,
+        )
+
+
+def _download(
+    dataset: Dataset,
+    first: date,
+    last: date,
+    station: str,
+    ingest: IngestMode,
+    keep_raw: bool,
+    force: bool,
+    workers: int,
+    raw_dir: Path,
+    staged_dir: Path,
+    out_dir: Path,
+) -> None:
+    """Download (and clean) each chosen dataset, then print its summary."""
     for name in DATASETS if dataset == "all" else [dataset.value]:
         if name == "trains":
             report = pipeline.fetch_trains(

@@ -3,7 +3,8 @@
 import os
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import polars as pl
@@ -80,3 +81,35 @@ def load_env_file(path: str | Path = ".env") -> list[str]:
             os.environ[name] = value
             loaded.append(name)
     return loaded
+
+
+class AlreadyRunning(Exception):
+    """Another run holds the lock on the same data folder."""
+
+
+@contextmanager
+def exclusive_lock(lock_path: Path) -> Iterator[None]:
+    """Let only one run at a time work on a data folder (two runs would write the same files).
+
+    Uses an OS file lock (fcntl.flock), which is released when the run ends, also after a crash
+    or Ctrl-C, so a leftover lock file never blocks the next run. On a system without fcntl
+    (Windows) the run goes ahead without the lock.
+    """
+    try:
+        import fcntl
+    except ImportError:  # Windows: no flock
+        yield
+        return
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as e:
+            raise AlreadyRunning(
+                f"another run is already working on {lock_path.parent} "
+                "(wait for it to finish, or stop it)"
+            ) from e
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)

@@ -5,6 +5,7 @@ import pytest
 from typer.testing import CliRunner, Result
 
 from swiss_train_delays import cli, pipeline
+from swiss_train_delays.common import exclusive_lock
 
 FIXTURES = Path(__file__).parent / "fixtures"
 runner = CliRunner()
@@ -113,3 +114,13 @@ def test_download_passes_the_options_to_the_pipeline(monkeypatch, tmp_path):
         "2026-11-01", "2026-11-03", "end", True, False, 2
     )  # fmt: skip
     assert "trains: 0 downloaded" in result.output
+
+
+def test_second_run_on_the_same_folder_stops(monkeypatch, tmp_path):
+    monkeypatch.setattr(pipeline, "fetch_trains", lambda *args: pipeline.Report())
+    raw = tmp_path / "raw"
+    with exclusive_lock(raw / cli.LOCK_FILE):  # a first run is still going
+        result = run("download", "trains", "--from", "2026-11-01", "--raw-dir", raw)
+        assert result.exit_code == 2 and "already working" in result.output
+        result = run("trains", "--all", "--raw-dir", raw)  # cleaning is locked too
+        assert result.exit_code == 2 and "already working" in result.output
