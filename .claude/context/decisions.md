@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-12-01: deterministic row order
+
+- `trains.clean` sorts by operating day, journey, scheduled time, then `dep_scheduled`, `stop_id`, `bpuic_raw`, all with nulls last (so rows without a scheduled time, in clock-change hours, end their journey), and the same input always gives the same Parquet file.
+
 ## 2026-12-01: one download run at a time
 
 - `download` and the clean commands hold `common.exclusive_lock` on `<raw-dir>/.run.lock` (fcntl.flock, released by the OS when the process ends). Two simultaneous runs had written the same raw CSV and produced a mixed-up file (2025-10-17). fcntl is Unix-only (macOS, Linux CI) and imported inside the function: on Windows the package works without the lock.

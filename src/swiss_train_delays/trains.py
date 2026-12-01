@@ -186,7 +186,9 @@ def clean(filtered: pl.LazyFrame) -> pl.LazyFrame:
     then the flags explaining a missing label (has_clock_change_time, is_implausible_delay).
 
     Rows are sorted by journey and then by scheduled time (arrival, or departure at the first
-    stop): joins and the streaming engine don't guarantee the CSV order.
+    stop), with departure time and stop as tie-breakers, so the same input always gives the same
+    file: joins and the streaming engine don't guarantee the CSV order. Rows without any
+    scheduled time (clock-change hours) come last in their journey.
     """
     typed = filtered.with_columns(
         pl.col("BETRIEBSTAG").str.strptime(pl.Date, "%d.%m.%Y"),
@@ -218,7 +220,16 @@ def clean(filtered: pl.LazyFrame) -> pl.LazyFrame:
             "has_clock_change_time",
             "is_implausible_delay",
         )
-        .sort("operating_day", "journey_id", pl.coalesce("arr_scheduled", "dep_scheduled"))
+        .sort(
+            "operating_day",
+            "journey_id",
+            pl.coalesce("arr_scheduled", "dep_scheduled"),
+            # tie-breakers: two stops of a journey can share the scheduled minute (diversions)
+            "dep_scheduled",
+            "stop_id",
+            "bpuic_raw",
+            nulls_last=True,
+        )
     )
 
 

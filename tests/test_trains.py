@@ -190,6 +190,32 @@ def test_staged_copy_keeps_all_trains_and_cleans_the_same(tmp_path):
     assert from_staged.equals(from_csv)
 
 
+def test_row_order_does_not_depend_on_the_input_order(tmp_path):
+    lines = SAMPLE.read_text(encoding="utf-8").splitlines()
+    shuffled = tmp_path / "2026-11-24_istdaten.csv"
+    shuffled.write_text("\n".join([lines[0], *reversed(lines[1:])]) + "\n", encoding="utf-8")
+    # two stops of one journey with the same scheduled minute (as on diversion days)
+    s12 = [line for line in lines if ";test:s12;" in line]
+    # a second stop with the same scheduled arrival as Zürich HB, another stop code
+    twin = (
+        s12[2]
+        .replace(";8503000;Zürich HB;", ";8503020;Zürich Hardbrücke (diverted);")
+        .replace("ch:1:sloid:3000", "ch:1:sloid:3020")
+    )
+    tie_a, tie_b = tmp_path / "a_istdaten.csv", tmp_path / "b_istdaten.csv"
+    tie_a.write_text("\n".join([lines[0], *s12, twin]) + "\n", encoding="utf-8")
+    tie_b.write_text("\n".join([lines[0], twin, *reversed(s12)]) + "\n", encoding="utf-8")
+
+    assert pl.read_parquet(ingest(shuffled, tmp_path / "a")).equals(
+        pl.read_parquet(ingest(SAMPLE, tmp_path / "b"))
+    )
+    from_a = pl.read_parquet(ingest(tie_a, tmp_path / "c"))
+    from_b = pl.read_parquet(ingest(tie_b, tmp_path / "d"))
+    assert from_a.equals(from_b)
+    # same scheduled minute: ordered by stop code (8503000 before 8503020)
+    assert from_a["stop_id"].to_list()[2:4] == [8503000, 8503020]
+
+
 def test_local_to_utc_turns_clock_change_times_into_null():
     def convert(local: str):
         t = pl.lit(local).str.strptime(pl.Datetime("us"), "%Y-%m-%d %H:%M")
