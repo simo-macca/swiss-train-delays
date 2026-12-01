@@ -30,16 +30,18 @@ The second command installs git hooks (see `.pre-commit-config.yaml`): every com
 
 ## Usage
 
+Everything runs through one command, `swiss-train-delays` (installed by `uv sync`; `uv run python -m swiss_train_delays` is the same). `uv run swiss-train-delays --help` lists the subcommands, `uv run swiss-train-delays download --help` their options.
+
 ### Download and clean
 
 `download` fetches the raw files and cleans each one into Parquet right after it arrives:
 
 ```bash
-uv run python -m swiss_train_delays download all --from 2025-07-01
+uv run swiss-train-delays download all --from 2025-07-01
 ```
 
 ```bash
-uv run python -m swiss_train_delays download trains --from 2026-10-01 --to 2026-10-31
+uv run swiss-train-delays download trains --from 2026-10-01 --to 2026-10-31
 ```
 
 - **Trains:** every day from `--from` to `--to` (default: yesterday). The last ~50 days come from the dataset page, older days are read out of the monthly archive ZIP one day at a time (~50 MB per day instead of ~1.5 GB per month). Days whose Parquet already exists are skipped; days that aren't published (yet) or fail to download (after 4 attempts with growing waits) are listed as not available and the run goes on, so running the same command again fetches only what is still missing.
@@ -60,7 +62,7 @@ Without a key everything works: the recent train days are found through the link
    cp .env.example .env
    ```
 
-5. Run the download as usual (e.g. `uv run python -m swiss_train_delays download trains --from <yesterday>`); the key is read from `.env` automatically. `.env` is git-ignored and must never be committed; a variable already set in your shell wins over `.env`.
+5. Run the download as usual (e.g. `uv run swiss-train-delays download trains --from <yesterday>`); the key is read from `.env` automatically. `.env` is git-ignored and must never be committed; a variable already set in your shell wins over `.env`.
 
 Limits per key (from the provider): 50 requests per minute and 20,000 per day; a run makes one CKAN request.
 
@@ -79,15 +81,15 @@ The staged layer makes changes cheap: after a new region or label rule, `trains 
 One command cleans the raw files into Parquet, per dataset or all at once:
 
 ```bash
-uv run python -m swiss_train_delays all
+uv run swiss-train-delays all
 ```
 
 ```bash
-uv run python -m swiss_train_delays trains --all
+uv run swiss-train-delays trains --all
 ```
 
 ```bash
-uv run python -m swiss_train_delays weather data/raw/weather/ogd-smn_sma_h_recent.csv
+uv run swiss-train-delays weather data/raw/weather/ogd-smn_sma_h_recent.csv
 ```
 
 | Command | Input | Output |

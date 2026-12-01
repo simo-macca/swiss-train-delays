@@ -14,6 +14,10 @@ dependencies = [
     "tenacity>=9.2.1",
 ]
 
+[project.scripts]
+# `uv run swiss-train-delays ...`; `python -m swiss_train_delays ...` works the same (__main__.py)
+swiss-train-delays = "swiss_train_delays.cli:main"
+
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
 build-backend = "uv_build"

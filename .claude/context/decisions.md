@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-12-01: console script (user)
+
+- `[project.scripts] swiss-train-delays = "swiss_train_delays.cli:main"`; `__main__.py` stays for `python -m swiss_train_delays`.
+
 ## 2026-12-01: .env for the API key (user)
 
 - `common.load_env_file` reads a local `.env` (git-ignored) at the start of every command; shell variables win. `.env.example` documents `OTD_CKAN_KEY`. No python-dotenv dependency: a few lines suffice for `KEY=value`.

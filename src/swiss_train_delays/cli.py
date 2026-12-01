@@ -1,12 +1,12 @@
 """Command line: download the raw files and clean them into Parquet.
 
-    uv run python -m swiss_train_delays download trains --from 2026-10-01 --to 2026-10-31
-    uv run python -m swiss_train_delays download weather --from 2025-07-01
-    uv run python -m swiss_train_delays download all --from 2025-07-01
-    uv run python -m swiss_train_delays trains data/raw/trains/2026-11-24_istdaten.csv
-    uv run python -m swiss_train_delays trains --all
-    uv run python -m swiss_train_delays weather --all
-    uv run python -m swiss_train_delays all
+    uv run swiss-train-delays download trains --from 2026-10-01 --to 2026-10-31
+    uv run swiss-train-delays download weather --from 2025-07-01
+    uv run swiss-train-delays download all --from 2025-07-01
+    uv run swiss-train-delays trains data/raw/trains/2026-11-24_istdaten.csv
+    uv run swiss-train-delays trains --all
+    uv run swiss-train-delays weather --all
+    uv run swiss-train-delays all
 
 `download` fetches the files (see download.py) and by default cleans each one right after it
 arrives (`--ingest each`; or `end`, `none`; see pipeline.py). The other commands only clean
@@ -47,7 +47,7 @@ def positive_int(text: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="python -m swiss_train_delays",
+        prog="swiss-train-delays",
         description="Clean the raw train and weather files into Parquet.",
     )
     common = argparse.ArgumentParser(add_help=False)

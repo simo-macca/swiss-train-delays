@@ -6,8 +6,8 @@
 data/raw/trains/<day>_istdaten.csv --trains.stage--> data/staged/trains/<day>.parquet --trains.ingest--> data/processed/trains/<day>.parquet
 data/raw/weather/ogd-smn_<station>_h_<period>.csv  --weather.py-->  data/processed/weather/<station>_h_<period>.parquet
 
-download: python -m swiss_train_delays download {trains|weather|all}  (cli.py -> pipeline.py -> download.py, then trains.py / weather.py)
-clean:    python -m swiss_train_delays {trains|weather|all}  (__main__.py -> cli.py)
+download: swiss-train-delays download {trains|weather|all}  (cli.py -> pipeline.py -> download.py, then trains.py / weather.py)
+clean:    swiss-train-delays {trains|weather|all}  (console script in pyproject.toml, or python -m swiss_train_delays via __main__.py -> cli.py)
 ```
 
 ## Folder map
