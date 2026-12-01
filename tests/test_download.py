@@ -71,13 +71,27 @@ def test_daily_files_from_page_and_ckan():
     html = f'<a href="{DAILY_URL}">2026-11-24_IstDaten.csv</a> <a href="/other.csv">x</a>'
     assert download.daily_files_from_page(html) == {date(2026, 11, 24): DAILY_URL}
 
-    package = {"result": {"resources": [{"name": "2026-11-24_IstDaten.csv", "url": DAILY_URL}, {}]}}
-    assert download.daily_files_from_ckan(package) == {date(2026, 11, 24): DAILY_URL}
+    # as the real portal answers: name per language (seen 2026-12-01), plain identifier
+    per_language = {lang: "2026-11-24_IstDaten.csv" for lang in ("de", "en", "fr", "it")}
+    resources = [
+        {"name": per_language, "identifier": "2026-11-24_IstDaten.csv", "url": DAILY_URL},
+        {"name": "2026-11-25_IstDaten.csv", "url": DAILY_URL.replace("11-24", "11-25")},
+        {"identifier": "2026-11-26_istdaten.csv", "url": DAILY_URL.replace("11-24", "11-26")},
+        {"name": {"de": "readme.pdf"}, "url": "https://x/readme.pdf"},
+        {"name": "2026-11-27_IstDaten.csv"},  # no url: skipped
+        {"name": "latest_istdaten.csv", "url": "https://x/latest"},  # no date: skipped
+        {},
+    ]
+    assert download.daily_files_from_ckan({"result": {"resources": resources}}) == {
+        date(2026, 11, 24): DAILY_URL,
+        date(2026, 11, 25): DAILY_URL.replace("11-24", "11-25"),
+        date(2026, 11, 26): DAILY_URL.replace("11-24", "11-26"),
+    }
 
 
 def test_list_daily_files_uses_ckan_only_with_a_key(server, monkeypatch):
     server.files[download.DATASET_PAGE] = f'<a href="{DAILY_URL}">'.encode()
-    resources = [{"name": "2026-11-25_IstDaten.csv", "url": DAILY_URL}]
+    resources = [{"name": {"de": "2026-11-25_IstDaten.csv"}, "url": DAILY_URL}]
     server.files[download.CKAN_PACKAGE] = json.dumps({"result": {"resources": resources}}).encode()
 
     monkeypatch.delenv(download.CKAN_KEY_ENV, raising=False)

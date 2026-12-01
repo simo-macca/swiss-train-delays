@@ -48,6 +48,7 @@ DAILY_LINK = re.compile(
     r"^https://data\.opentransportdata\.swiss/dataset/.+/download/(\d{4}-\d{2}-\d{2})_istdaten\.csv$",
     re.IGNORECASE,
 )
+DAILY_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})_istdaten\.csv$", re.IGNORECASE)
 HISTORICAL_DECADE = re.compile(r"_h_historical_(\d{4})-(\d{4})\.csv$")
 
 
@@ -238,13 +239,23 @@ def daily_files_from_page(html: str) -> dict[date, str]:
     return files
 
 
+def _plain_text(value: str | dict | None) -> str:
+    """A CKAN text field: a plain string, or one string per language ({"de": ..., "en": ...})."""
+    if isinstance(value, dict):
+        return value.get("en") or next((v for v in value.values() if v), "")
+    return value or ""
+
+
 def daily_files_from_ckan(package: dict) -> dict[date, str]:
-    """Map day -> download URL from the CKAN `package_show` response."""
+    """Map day -> download URL from the CKAN `package_show` response.
+
+    The file name is in `name` (one string per language on this portal) or `identifier`.
+    """
     files = {}
     for resource in package["result"]["resources"]:
-        name = resource.get("name", "")
-        if name.lower().endswith("_istdaten.csv"):
-            files[date.fromisoformat(name[:10])] = resource["url"]
+        name = _plain_text(resource.get("name")) or _plain_text(resource.get("identifier"))
+        if (match := DAILY_NAME.match(name)) and resource.get("url"):
+            files[date.fromisoformat(match.group(1))] = resource["url"]
     return files
 
 
