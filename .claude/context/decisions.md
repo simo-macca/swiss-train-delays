@@ -2,6 +2,11 @@
 
 Newest first.
 
+## 2026-12-01: Typer for the command line (user)
+
+- `cli.py` uses Typer (0.29, bundles its Click core and brings rich and pydantic) instead of argparse: options are type-hinted parameters (dates, enums, `--workers` min 1), help is formatted, tests use `CliRunner`. Click is used more overall (PyPI, last month: ~1.13 B downloads against ~310 M for Typer, partly because other tools, Typer included, depend on it), but for a typed Python 3.12 project Typer is the common modern choice and needs less code.
+- `pretty_exceptions_show_locals=False` so an error never prints local variables such as the API key.
+
 ## 2026-12-01: console script (user)
 
 - `[project.scripts] swiss-train-delays = "swiss_train_delays.cli:main"`; `__main__.py` stays for `python -m swiss_train_delays`.

@@ -30,7 +30,7 @@ The second command installs git hooks (see `.pre-commit-config.yaml`): every com
 
 ## Usage
 
-Everything runs through one command, `swiss-train-delays` (installed by `uv sync`; `uv run python -m swiss_train_delays` is the same). `uv run swiss-train-delays --help` lists the subcommands, `uv run swiss-train-delays download --help` their options.
+Everything runs through one command, `swiss-train-delays` (installed by `uv sync`; `uv run python -m swiss_train_delays` is the same). `uv run swiss-train-delays --help` lists the subcommands, `uv run swiss-train-delays download --help` their options (the command line is built with [Typer](https://typer.tiangolo.com/)).
 
 ### Download and clean
 
