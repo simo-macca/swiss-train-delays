@@ -45,7 +45,6 @@ def test_one_dataset_one_file(raw_dir, tmp_path):
         ["trains", "x.csv", "--raw-dir", "elsewhere"],  # --raw-dir without --all
         ["download", "trains"],  # --from missing
         ["download", "trains", "--from", "2026-11-02", "--to", "2026-11-01"],  # --to before --from
-        ["download", "trains", "--from", "2026-11-01", "--ingest", "none", "--delete-raw"],
     ],
 )
 def test_bad_arguments_exit(argv):
@@ -63,3 +62,11 @@ def test_missing_folder_or_files_give_an_error_message(raw_dir, capsys):
     with pytest.raises(SystemExit):
         main(["weather", "--all", "--raw-dir", str(raw_dir / "nowhere")])  # no weather/ folder
     assert "weather not found (expected ogd-smn_*_h_*.csv files there)" in capsys.readouterr().err
+
+
+def test_download_keeps_raw_only_when_asked():
+    from swiss_train_delays.cli import build_parser
+
+    base = ["download", "trains", "--from", "2026-11-01"]
+    assert build_parser().parse_args(base).keep_raw is False
+    assert build_parser().parse_args([*base, "--keep-raw"]).keep_raw is True

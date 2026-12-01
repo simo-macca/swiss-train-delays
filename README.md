@@ -35,7 +35,7 @@ The second command installs git hooks (see `.pre-commit-config.yaml`): every com
 `download` fetches the raw files and cleans each one into Parquet right after it arrives:
 
 ```bash
-uv run python -m swiss_train_delays download all --from 2025-07-01 --delete-raw
+uv run python -m swiss_train_delays download all --from 2025-07-01
 ```
 
 ```bash
@@ -44,7 +44,7 @@ uv run python -m swiss_train_delays download trains --from 2026-10-01 --to 2026-
 
 - **Trains:** every day from `--from` to `--to` (default: yesterday). The last ~50 days come from the dataset page, older days are read out of the monthly archive ZIP one day at a time (~50 MB per day instead of ~1.5 GB per month). Days whose Parquet already exists are skipped; days that aren't published (yet) or fail to download (after 4 attempts with growing waits) are listed as not available and the run goes on, so running the same command again fetches only what is still missing.
 - **Weather:** the hourly files of `--station` (default `sma`) covering `--from` until now: the current year (`recent`) and the needed history decade. A file is only downloaded again when it changed on the server (its ETag is kept next to it as `.etag`).
-- **Options:** `--ingest each` (default: clean each file right after its download), `end` (download everything, then clean) or `none` (only download); `--delete-raw` removes each train CSV once its Parquet exists, so a long history needs only one raw day (~670 MB) on disk at a time; `--force` downloads again; `--raw-dir` / `--out-dir` as below.
+- **Options:** `--ingest each` (default: clean each file right after its download), `end` (download everything, then clean) or `none` (only download); each train CSV is deleted once its Parquet exists (also CSVs that were already in `data/raw/trains/`), so a long history needs only one raw day (~670 MB) on disk at a time; `--keep-raw` keeps them (with `--ingest none` they are always kept); `--force` downloads again; `--raw-dir` / `--out-dir` as below.
 - **API key (optional):** with `OTD_CKAN_KEY` set in the environment, the list of recent days comes from the CKAN API instead of the dataset page ([how to get a key](docs/api/opentransportdata-downloads.md#getting-a-key)). Never commit the key; `.env` files are git-ignored.
 
 ### Clean files already in data/raw

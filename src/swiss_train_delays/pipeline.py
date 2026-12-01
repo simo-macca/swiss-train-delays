@@ -2,8 +2,9 @@
 
 Ingest modes (`ingest`):
 
-- "each": clean every file right after it is downloaded (default). With `delete_raw` the CSV is
-  removed once its Parquet exists, so a long history needs only one raw day on disk at a time.
+- "each": clean every file right after it is downloaded (default). The train CSV is then
+  removed once its Parquet exists (unless `keep_raw`), so a long history needs only one raw day
+  on disk at a time.
 - "end": download everything first, then clean all files.
 - "none": only download.
 
@@ -70,7 +71,7 @@ def fetch_trains(
     raw_dir: Path,
     out_dir: Path,
     ingest: str = "each",
-    delete_raw: bool = False,
+    keep_raw: bool = False,
     force: bool = False,
 ) -> Report:
     """Download the train days start..end (recent days from the dataset page, older ones from
@@ -89,12 +90,12 @@ def fetch_trains(
     def got(day: date, csv: Path) -> None:
         report.downloaded.append(csv)
         print(f"downloaded {csv}")
-        ingester.add(csv, delete_raw)
+        ingester.add(csv, not keep_raw)
 
     # Days whose CSV is already in raw_dir only need the ingest
     for day in [d for d in todo if (raw_dir / download.train_file_name(d)).exists() and not force]:
         todo.remove(day)
-        ingester.add(raw_dir / download.train_file_name(day), delete_raw)
+        ingester.add(raw_dir / download.train_file_name(day), not keep_raw)
 
     daily: dict[date, str] = {}
     if todo:
@@ -135,7 +136,7 @@ def fetch_trains(
         finally:
             extracted.close()  # closes the archive also when cleaning fails
 
-    ingester.finish(delete_raw)
+    ingester.finish(not keep_raw)
     return report
 
 

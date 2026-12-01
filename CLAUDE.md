@@ -17,7 +17,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - `uv run ruff check .` and `uv run ruff format --check .`: read-only checks (always allowed)
 - `uv run pre-commit run markdownlint-cli2 --all-files`: Markdown style check; the hook runs with `--fix`, so it also corrects what it can (like `ruff format`, only at the end before pushing)
 - `uv run ruff format .`: formatter, only at the end before pushing (the `ruff-format` hook also formats the staged files on each commit)
-- `uv run python -m swiss_train_delays download {trains|weather|all} --from YYYY-MM-DD [--to ...] [--delete-raw]`: downloads the raw files and cleans each one right after it arrives (network; uses `OTD_CKAN_KEY` if set)
+- `uv run python -m swiss_train_delays download {trains|weather|all} --from YYYY-MM-DD [--to ...] [--keep-raw]`: downloads the raw files and cleans each one right after it arrives; train CSVs are deleted once cleaned unless `--keep-raw` (network; uses `OTD_CKAN_KEY` if set)
 - `uv run python -m swiss_train_delays {trains|weather} <csv>`, `... {trains|weather} --all` or `... all`: raw files in `data/raw/trains/` and `data/raw/weather/` to Parquet in `data/processed/trains/` and `data/processed/weather/`
 
 ## Must not break

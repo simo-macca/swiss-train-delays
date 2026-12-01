@@ -10,7 +10,7 @@ Newest first.
 
 - `download.py` (network) and `pipeline.py` (download + ingest) are separate from the dataset modules; standard library only (urllib), no new dependency.
 - Train days: dataset page (no key) or CKAN API when `OTD_CKAN_KEY` is set; older days read out of the monthly archive ZIP with HTTP range requests (the archive server supports them), one day (~50 MB) at a time instead of the whole month (~1.5 GB).
-- Default `--ingest each`: clean each file right after its download; `--delete-raw` is opt-in (raw files are kept unless asked).
+- Default `--ingest each`: clean each file right after its download; `--delete-raw` was opt-in at first (raw files kept unless asked), replaced on 2026-12-01 by deleting by default with `--keep-raw` to opt out.
 - Weather: STAC asset list, `recent` plus the history decades covering `--from`; ETag kept in `<file>.etag` for conditional downloads.
 - User-Agent is a generic `open-data-downloader/1.0` (no personal or project details sent).
 

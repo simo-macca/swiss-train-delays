@@ -2,7 +2,7 @@
 
     uv run python -m swiss_train_delays download trains --from 2026-10-01 --to 2026-10-31
     uv run python -m swiss_train_delays download weather --from 2025-07-01
-    uv run python -m swiss_train_delays download all --from 2025-07-01 --delete-raw
+    uv run python -m swiss_train_delays download all --from 2025-07-01
     uv run python -m swiss_train_delays trains data/raw/trains/2026-11-24_istdaten.csv
     uv run python -m swiss_train_delays trains --all
     uv run python -m swiss_train_delays weather --all
@@ -71,7 +71,9 @@ def build_parser() -> argparse.ArgumentParser:
     dl.add_argument("--station", default="sma", help="MeteoSwiss station (default: sma)")
     dl.add_argument("--ingest", choices=pipeline.INGEST_MODES, default="each")
     dl.add_argument(
-        "--delete-raw", action="store_true", help="delete each train CSV once its Parquet exists"
+        "--keep-raw",
+        action="store_true",
+        help="keep the train CSVs (default: delete each one once its Parquet exists)",
     )
     dl.add_argument("--force", action="store_true", help="download again what already exists")
     return parser
@@ -82,7 +84,7 @@ def run_download(name: str, args: argparse.Namespace) -> None:
     raw_dir, out_dir = args.raw_dir / name, args.out_dir / name
     if name == "trains":
         report = pipeline.fetch_trains(
-            args.start, args.end, raw_dir, out_dir, args.ingest, args.delete_raw, args.force
+            args.start, args.end, raw_dir, out_dir, args.ingest, args.keep_raw, args.force
         )
     else:
         report = pipeline.fetch_weather(
@@ -118,8 +120,6 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "download":
         if args.end < args.start:
             parser.error("--to is before --from")
-        if args.delete_raw and args.ingest == "none":
-            parser.error("--delete-raw needs --ingest each or end (nothing would be cleaned)")
         for name in DATASETS if args.dataset == "all" else [args.dataset]:
             run_download(name, args)
         return

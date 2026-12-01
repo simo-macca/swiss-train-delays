@@ -44,16 +44,16 @@ def fake_trains_source(monkeypatch):
 
 def test_each_day_is_cleaned_right_after_download(fake_trains_source, tmp_path):
     raw, out = tmp_path / "raw", tmp_path / "out"
-    report = pipeline.fetch_trains(ARCHIVED, ARCHIVED, raw, out)
-    report2 = pipeline.fetch_trains(RECENT, RECENT, raw, out, delete_raw=True)
+    report = pipeline.fetch_trains(ARCHIVED, ARCHIVED, raw, out, keep_raw=True)
+    report2 = pipeline.fetch_trains(RECENT, RECENT, raw, out)
 
     assert fake_trains_source == [("archive", ARCHIVED), ("page", RECENT)]
     assert [p.name for p in report.written + report2.written] == [
         "2026-10-15.parquet",
         "2026-11-24.parquet",
     ]
-    assert (raw / "2026-10-15_istdaten.csv").exists()  # kept by default
-    assert not (raw / "2026-11-24_istdaten.csv").exists()  # --delete-raw
+    assert (raw / "2026-10-15_istdaten.csv").exists()  # --keep-raw
+    assert not (raw / "2026-11-24_istdaten.csv").exists()  # deleted by default
 
 
 def test_done_days_are_skipped_and_unavailable_days_reported(fake_trains_source, tmp_path):
@@ -77,6 +77,7 @@ def test_raw_csv_already_there_is_only_cleaned(fake_trains_source, tmp_path):
     report = pipeline.fetch_trains(RECENT, RECENT, raw, out)
     assert fake_trains_source == []  # nothing downloaded
     assert [p.name for p in report.written] == ["2026-11-24.parquet"]
+    assert not (raw / "2026-11-24_istdaten.csv").exists()  # deleted once cleaned, by default
 
 
 def test_ingest_modes_end_and_none(fake_trains_source, tmp_path):
@@ -86,6 +87,7 @@ def test_ingest_modes_end_and_none(fake_trains_source, tmp_path):
 
     report = pipeline.fetch_trains(ARCHIVED, ARCHIVED, raw, tmp_path / "none", ingest="none")
     assert report.written == [] and report.downloaded == [raw / "2026-10-15_istdaten.csv"]
+    assert (raw / "2026-10-15_istdaten.csv").exists()  # nothing cleaned, so nothing deleted
 
     with pytest.raises(ValueError):
         pipeline.fetch_trains(RECENT, RECENT, raw, tmp_path, ingest="later")
@@ -141,12 +143,10 @@ def test_dataset_page_down_still_uses_the_archive(fake_trains_source, monkeypatc
     assert [p.name for p in report.written] == ["2026-10-15.parquet"]
 
 
-def test_force_downloads_again_and_delete_raw_works_with_end(fake_trains_source, tmp_path):
+def test_force_downloads_again_and_raw_is_deleted_with_end(fake_trains_source, tmp_path):
     raw, out = tmp_path / "raw", tmp_path / "out"
     pipeline.fetch_trains(RECENT, RECENT, raw, out)
-    report = pipeline.fetch_trains(
-        RECENT, RECENT, raw, out, ingest="end", delete_raw=True, force=True
-    )
+    report = pipeline.fetch_trains(RECENT, RECENT, raw, out, ingest="end", force=True)
     assert fake_trains_source == [("page", RECENT), ("page", RECENT)]
     assert [p.name for p in report.written] == ["2026-11-24.parquet"]
     assert not (raw / "2026-11-24_istdaten.csv").exists()
