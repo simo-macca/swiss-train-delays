@@ -64,8 +64,9 @@ https://archive.opentransportdata.swiss/istdaten/<year>/ist-daten-v2-<year>-<mon
 
 - The archive page loads its listing from `https://archive.opentransportdata.swiss/istdaten.php` (HTML with links and sizes).
 - v2 archives start with `ist-daten-v2-2025-07.zip`, whose first day is 2025-07-13 (19 days in July 2025); for 2025 there are also v1 archives (`ist-daten-2025-01.zip` ...), and the oldest are `2018/18_01.zip` and `2016+2017/16+17-unvollstaendig.zip` ("incomplete").
+- The archive server supports HTTP range requests (`Range: bytes=...` answered with 206 Partial Content), so one day can be read out of a ZIP without downloading the whole month (tried on 2026-09-15).
 - A month that isn't archived yet answers HTTP 404 (tried on 2026-12-02: `ist-daten-v2-2026-12.zip` 404, `ist-daten-v2-2026-11.zip` available).
-- Size: `ist-daten-v2-2026-10.zip` is 1.45 GB; unzipped that is roughly 30 daily CSVs of ~670 MB, about 20 GB. Extract one day at a time (`unzip <zip> <file>`) if disk space is short.
+- Size: `ist-daten-v2-2026-10.zip` is 1.45 GB; unzipped that is roughly 30 daily CSVs of ~660 MB, about 20 GB. Extract one day at a time (`unzip <zip> <file>`) if disk space is short.
 
 ## Example in Python (standard library only, untested)
 

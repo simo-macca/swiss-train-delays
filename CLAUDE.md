@@ -1,10 +1,10 @@
 # swiss-train-delays
 
-Personal portfolio project: predict train delays in the Zurich S-Bahn area from Swiss open data (opentransportdata.swiss actual data "IstDaten" plus MeteoSwiss weather). Python 3.12, Polars and DuckDB, managed with uv (versions: see `pyproject.toml`). Current stage: setup and data exploration; no modelling, database or dashboard yet.
+Personal portfolio project: predict train delays in the Zurich S-Bahn area from Swiss open data (opentransportdata.swiss actual data "IstDaten" plus MeteoSwiss weather). Python 3.12, Polars and DuckDB, managed with uv (versions: see `pyproject.toml`). Current stage: the data pipeline is done (download and clean of both datasets, full history since 2025-07-13); next is joining trains with weather (`ROADMAP.md` step 4); no model, database or dashboard yet.
 
 - Architecture and folder map: `.claude/context/overview.md`
-- Decision log: `.claude/context/decisions.md`
-- Decisions and why, open questions, answers to my questions: `NOTES.md`
+- Decisions and why, open questions, answers to my questions: `NOTES.md` (newest first, with an index)
+- Technical details of each decision, linked to its NOTES entry: `.claude/context/decisions.md`; a new decision gets both
 - Data sources, APIs and one description per type of file: `docs/README.md` (no references to the project code there)
 - Project status table: `README.md`; next steps, order and reasons: `ROADMAP.md`
 - Python conventions: `.claude/rules/python.md`
@@ -23,7 +23,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 ## Must not break
 
 - Never commit `.env` (holds `OTD_CKAN_KEY`; template `.env.example`); the command loads it automatically.
-- Never commit anything under `data/`; never load a full IstDaten CSV (~670 MB) eagerly or into pandas. Use Polars lazy scans or DuckDB.
+- Never commit anything under `data/`; never load a full IstDaten CSV (~660 MB) eagerly or into pandas. Use Polars lazy scans or DuckDB.
 - Tests use tiny hand-made fixtures in `tests/fixtures/`, never the real files, and never the network: `tests/conftest.py` makes every real request fail, and download tests give `download._client` an `httpx.MockTransport` fake server.
 - Data questions (region filter, time zones, ID formats) are the user's decisions: record them in `NOTES.md` and ask, don't guess.
 - Raw files go to `data/raw/<dataset>/`, the compact train copies to `data/staged/trains/`, output to `data/processed/<dataset>/` (`trains`, `weather`). Rebuild the output from `data/staged/` rather than downloading again.

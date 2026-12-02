@@ -2,7 +2,7 @@
 
 Layers, one file per day:
 
-- data/raw/trains/<day>_istdaten.csv: the downloaded file, all of Switzerland (430-670 MB).
+- data/raw/trains/<day>_istdaten.csv: the downloaded file, all of Switzerland (430-690 MB).
 - data/staged/trains/<day>.parquet: every train row with every column still as text (~2 MB),
   written by `stage`. A new region or label rule can be applied to it again in seconds, without
   downloading the raw files again.
@@ -14,7 +14,7 @@ ingest_all processes the files one after another, so memory use stays that of on
 at the first file that fails (e.g. a forecast time without seconds, see NOTES.md); files
 already written stay.
 
-Steps, all on a lazy Polars query (the ~670 MB CSV is never loaded completely):
+Steps, all on a lazy Polars query (the ~660 MB CSV is never loaded completely):
 
 1. Read every column as a string: type inference breaks on foreign stop IDs like
    "1300142LUINO1". Columns that older files lack (SLOID before 2025-10-13) are added empty.
