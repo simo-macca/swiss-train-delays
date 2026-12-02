@@ -203,10 +203,10 @@ def fetch_trains(
         pool.shutdown(wait=True, cancel_futures=True)
         download.stop_downloads.clear()
 
+    ingester.finish(not keep_raw)  # "end": clean now, in download order
     report.missing.sort()
     report.downloaded.sort()
     report.written.sort()
-    ingester.finish(not keep_raw)
     return report
 
 

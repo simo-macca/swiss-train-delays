@@ -141,6 +141,34 @@ def test_raw_csv_already_there_is_only_cleaned(fake_trains_source, tmp_path):
     assert not (raw / "2026-11-24_istdaten.csv").exists()  # deleted once cleaned, by default
 
 
+def test_ingest_end_reports_files_in_date_order(monkeypatch, tmp_path):
+    import threading
+    import time
+
+    first, second = date(2026, 11, 1), date(2026, 11, 2)
+    second_done = threading.Event()
+
+    def download_day(url, out_dir, day):
+        if day == first:  # finishes after the second day
+            second_done.wait(5)
+            time.sleep(0.05)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        path = Path(shutil.copy(TRAINS_SAMPLE, out_dir / download.train_file_name(day)))
+        if day == second:
+            second_done.set()
+        return path
+
+    def not_archived(day, out_dir):
+        raise download.NotArchived("HTTP 404")
+
+    monkeypatch.setattr(download, "list_daily_files", lambda: {first: "u1", second: "u2"})
+    monkeypatch.setattr(download, "archive_day", not_archived)
+    monkeypatch.setattr(download, "download_day", download_day)
+    raw, out = tmp_path / "raw", tmp_path / "out"
+    report = pipeline.fetch_trains(first, second, raw, out, ingest="end", workers=2)
+    assert [p.name for p in report.written] == ["2026-11-01.parquet", "2026-11-02.parquet"]
+
+
 def test_ingest_modes_end_and_none(fake_trains_source, tmp_path):
     raw = tmp_path / "raw"
     report = pipeline.fetch_trains(RECENT, RECENT, raw, tmp_path / "end", ingest="end")
