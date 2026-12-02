@@ -12,7 +12,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 TRAINS_SAMPLE = FIXTURES / "trains_sample.csv"
 WEATHER_SAMPLE = FIXTURES / "weather_sample.csv"
 
-RECENT = date(2026, 11, 24)  # "on the dataset page"
+RECENT = date(2026, 11, 24)  # "on the dataset page", November not archived
 ARCHIVED = date(2026, 10, 15)  # "in the October archive"
 NOT_ARCHIVED = date(2026, 9, 1)  # month without archive
 
@@ -29,7 +29,7 @@ def fake_trains_source(monkeypatch):
 
     def archive_day(day, out_dir):
         if (day.year, day.month) != (ARCHIVED.year, ARCHIVED.month):
-            raise download.DownloadError("HTTP 404")
+            raise download.NotArchived("HTTP 404")
         calls.append(("archive", day))
         if day != ARCHIVED:
             return None
@@ -54,6 +54,66 @@ def test_each_day_is_cleaned_right_after_download(fake_trains_source, tmp_path):
     ]
     assert (raw / "2026-10-15_istdaten.csv").exists()  # --keep-raw
     assert not (raw / "2026-11-24_istdaten.csv").exists()  # deleted by default
+
+
+def test_archive_is_preferred_and_a_missing_archive_asked_once_per_month(monkeypatch, tmp_path):
+    october = [date(2026, 10, 30), date(2026, 10, 31)]  # archived and still on the dataset page
+    november = [date(2026, 11, 1), date(2026, 11, 2), date(2026, 11, 3)]  # only on the page
+    calls = []
+
+    def copy_sample(out_dir, day):
+        out_dir.mkdir(parents=True, exist_ok=True)
+        return Path(shutil.copy(TRAINS_SAMPLE, out_dir / download.train_file_name(day)))
+
+    def archive_day(day, out_dir):
+        calls.append(("archive", day))
+        if day.month == 11:
+            raise download.NotArchived("HTTP 404")
+        return copy_sample(out_dir, day)
+
+    def download_day(url, out_dir, day):
+        calls.append(("page", day))
+        return copy_sample(out_dir, day)
+
+    on_page = dict.fromkeys(october + november, "https://x/day.csv")
+    monkeypatch.setattr(download, "list_daily_files", lambda: on_page)
+    monkeypatch.setattr(download, "archive_day", archive_day)
+    monkeypatch.setattr(download, "download_day", download_day)
+    raw, out = tmp_path / "raw", tmp_path / "out"
+    report = pipeline.fetch_trains(october[0], november[-1], raw, out, workers=1)
+
+    assert len(report.written) == 5 and report.missing == []
+    assert [c for c in calls if c[1].month == 10] == [("archive", d) for d in october]
+    assert [c for c in calls if c[1].month == 11] == [
+        ("archive", november[0]),  # 404: November isn't archived, not asked again
+        *[("page", d) for d in november],
+    ]
+
+
+def test_unreadable_archive_falls_back_to_the_dataset_page(
+    fake_trains_source, monkeypatch, tmp_path
+):
+    def broken(day, out_dir):
+        raise download.DownloadError("ZIP is damaged")
+
+    monkeypatch.setattr(download, "archive_day", broken)
+    report = pipeline.fetch_trains(RECENT, RECENT, tmp_path / "raw", tmp_path / "out")
+    assert fake_trains_source == [("page", RECENT)] and report.missing == []
+
+
+def test_stopping_run_does_not_fall_back_to_the_dataset_page(
+    fake_trains_source, monkeypatch, tmp_path
+):
+    def stopped(day, out_dir):
+        download.stop_downloads.set()  # as after Ctrl-C: the archive read stops mid-file
+        raise download.DownloadError("stopped while writing")
+
+    monkeypatch.setattr(download, "archive_day", stopped)
+    try:
+        report = pipeline.fetch_trains(RECENT, RECENT, tmp_path / "raw", tmp_path / "out")
+    finally:
+        download.stop_downloads.clear()
+    assert fake_trains_source == [] and report.missing == ["2026-11-24"]  # no 660 MB download
 
 
 def test_done_days_are_skipped_and_unavailable_days_reported(fake_trains_source, tmp_path, caplog):
@@ -221,7 +281,11 @@ def test_at_most_workers_downloads_run_at_the_same_time(monkeypatch, tmp_path):
         out_dir.mkdir(parents=True, exist_ok=True)
         return Path(shutil.copy(TRAINS_SAMPLE, out_dir / download.train_file_name(day)))
 
+    def not_archived(day, out_dir):
+        raise download.NotArchived("HTTP 404")
+
     monkeypatch.setattr(download, "list_daily_files", lambda: {d: "https://x" for d in days})
+    monkeypatch.setattr(download, "archive_day", not_archived)
     monkeypatch.setattr(download, "download_day", slow_download)
     report = pipeline.fetch_trains(days[0], days[-1], tmp_path / "raw", tmp_path / "out", workers=2)
     assert peak <= 2 and len(report.written) == 10

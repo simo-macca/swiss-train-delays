@@ -180,7 +180,7 @@ def test_archive_day_is_read_out_of_the_zip(server, tmp_path):
 
 
 def test_month_not_archived_raises(server, tmp_path):
-    with pytest.raises(download.DownloadError, match="HTTP 404"):
+    with pytest.raises(download.NotArchived, match="HTTP 404"):
         download.archive_day(date(2026, 11, 1), tmp_path)
 
 
