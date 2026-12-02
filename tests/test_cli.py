@@ -1,3 +1,4 @@
+import logging
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -175,6 +176,30 @@ def test_download_prints_the_written_files_and_their_summary(fake_pipeline, tmp_
     assert f"wrote {cleaned}" in result.output
     assert "share_delayed" in result.output and "trains_sample.parquet" in result.output
     assert "trains: 0 downloaded, 1 cleaned" in result.output
+
+
+@pytest.mark.parametrize(
+    ("options", "level"),
+    [pytest.param([], logging.INFO, id="default"), pytest.param(["-v"], logging.DEBUG, id="-v")],
+)
+def test_verbose_shows_the_package_debug_messages(fake_pipeline, options, level):
+    result = run(*options, "download", "trains", "--from", "2026-11-24", "--to", "2026-11-24")
+    assert result.exit_code == 0, result.output
+    assert logging.getLogger(cli.PACKAGE_LOGGER).level == level
+
+
+@pytest.mark.parametrize(("verbose", "names_module"), [(False, False), (True, True)])
+def test_logging_setup_keeps_other_libraries_at_warning(monkeypatch, verbose, names_module):
+    # As outside pytest: the root logger has no handler yet, so basicConfig really configures
+    # (monkeypatch puts the real handler list and level back afterwards)
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.setattr(root, "level", root.level)
+    cli._setup_logging(verbose=verbose)
+    assert root.level == logging.WARNING  # httpx and others: no line per request
+    [handler] = root.handlers
+    assert handler.formatter is not None
+    assert ("%(name)s" in (handler.formatter._fmt or "")) == names_module
 
 
 def test_lock_that_cannot_be_created_gives_an_error(fake_pipeline, tmp_path):

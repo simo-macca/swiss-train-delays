@@ -6,6 +6,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from samples import debug_messages
 
 from swiss_train_delays import download, http_client
 
@@ -64,6 +65,20 @@ def test_list_daily_files_uses_ckan_only_with_a_key(server, monkeypatch):
     assert list(download.list_daily_files()) == [date(2026, 11, 25)]  # from the API
     assert server.requests[-1].headers["Authorization"] == "Bearer secret"
     assert server.requests[-1].headers["User-Agent"] == http_client.USER_AGENT
+
+
+def test_debug_log_names_the_listing_source_but_never_the_key(server, monkeypatch, debug_logs):
+    server.files[download.DATASET_PAGE] = b""
+    server.files[download.CKAN_PACKAGE] = json.dumps({"result": {"resources": []}}).encode()
+    monkeypatch.delenv("OTD_CKAN_KEY", raising=False)
+    download.list_daily_files()
+    monkeypatch.setenv("OTD_CKAN_KEY", "secret-key-123")
+    download.list_daily_files()
+    assert debug_messages(debug_logs) == [
+        "listing the daily files from the dataset page (no OTD_CKAN_KEY)",
+        "listing the daily files with the CKAN API (OTD_CKAN_KEY is set)",
+    ]
+    assert "secret-key-123" not in debug_logs.text
 
 
 def test_ckan_key_is_not_sent_to_another_host_on_redirect(server, monkeypatch):

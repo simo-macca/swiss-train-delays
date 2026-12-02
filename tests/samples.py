@@ -38,3 +38,8 @@ def names(paths: Iterable[Path]) -> list[str]:
 def warning_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
     """The text of every WARNING logged during the test."""
     return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+
+
+def debug_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """The text of every DEBUG message logged during the test (needs debug_logs or -v)."""
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]

@@ -16,12 +16,15 @@ that is neither in the archive nor on the dataset page is reported as missing, a
 continues. The archive is tried first: one day out of the monthly ZIP is ~50 MB and ~2 s, a daily
 file from the dataset page the whole ~660 MB CSV.
 
-Progress (each download) is logged at INFO, problems the run survives at WARNING; the command
-line sets up the logging (cli.py). The result is the returned Report.
+Progress (each download) is logged at INFO, problems the run survives at WARNING, and with
+`--verbose` the decisions behind them at DEBUG (which days are already done, where each day
+comes from, how long cleaning takes); the command line sets up the logging (cli.py). The result
+is the returned Report.
 """
 
 import itertools
 import logging
+import time
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
@@ -70,17 +73,27 @@ class _Ingester:
 
     def add(self, csv: Path, delete_raw: bool = False) -> None:
         if self.mode == "each":
-            self.report.written.append(self.ingest(csv, self.out_dir))
-            if delete_raw:
-                csv.unlink()
+            self._clean(csv, delete_raw)
         elif self.mode == "end":
             self.pending.append(csv)
 
     def finish(self, delete_raw: bool = False) -> None:
         for csv in self.pending:
-            self.report.written.append(self.ingest(csv, self.out_dir))
-            if delete_raw:
-                csv.unlink()
+            self._clean(csv, delete_raw)
+
+    def _clean(self, csv: Path, delete_raw: bool) -> None:
+        self.report.written.append(_timed(self.ingest, csv, self.out_dir))
+        if delete_raw:
+            csv.unlink()
+            logger.debug("deleted the raw file %s", csv)
+
+
+def _timed(ingest: Callable[[Path, Path], Path], path: Path, out_dir: Path) -> Path:
+    """Run one ingest and log at DEBUG how long it took."""
+    start = time.perf_counter()
+    written = ingest(path, out_dir)
+    logger.debug("cleaned %s -> %s in %.1f s", path.name, written, time.perf_counter() - start)
+    return written
 
 
 def fetch_trains(
@@ -116,6 +129,16 @@ def fetch_trains(
     }
     todo = [d for d in days if d not in done]
     report.skipped += [d.isoformat() for d in days if d in done]
+    logger.debug(
+        "trains %s to %s: %d days, %d already done, %d to do (ingest %s, force %s)",
+        start,
+        end,
+        len(days),
+        len(done),
+        len(todo),
+        ingest,
+        force,
+    )
     if not force:
         if ingest != "none":
             todo = _clean_from_staged(todo, raw_dir, out_dir, staged_dir, keep_raw, report)
@@ -160,7 +183,8 @@ def _clean_from_staged(
         if staged is None or not staged.exists():
             rest.append(day)
             continue
-        report.written.append(trains.ingest(staged, out_dir))
+        logger.debug("%s: cleaning again from its staged copy, no download", day)
+        report.written.append(_timed(trains.ingest, staged, out_dir))
         if not keep_raw:  # a raw CSV left from an earlier run isn't needed any more
             (raw_dir / download.train_file_name(day)).unlink(missing_ok=True)
     return rest
@@ -174,6 +198,7 @@ def _ingest_raw_already_there(
     for day in todo:
         csv = raw_dir / download.train_file_name(day)
         if csv.exists():
+            logger.debug("%s: raw CSV already in %s, only cleaning", day, raw_dir)
             ingester.add(csv, not keep_raw)
         else:
             rest.append(day)
@@ -194,14 +219,18 @@ def _day_fetcher(raw_dir: Path, daily: dict[date, str]) -> Callable[[date], Path
                 csv = download.archive_day(day, raw_dir)
             except download.NotArchived:
                 not_archived.add(month)
+                logger.debug("%d-%02d isn't archived yet: its days come from the page", *month)
             except NETWORK_ERRORS as e:
                 if http_client.stop_downloads.is_set() or day not in daily:
                     raise  # stopping (Ctrl-C, an error), or no other source
                 logger.warning("archive not readable for %s, using the dataset page: %s", day, e)
             else:
                 if csv is not None:
+                    logger.debug("%s: read out of the monthly archive", day)
                     return csv
+                logger.debug("%s: not in its month's archive", day)
         if day in daily:
+            logger.debug("%s: downloading the whole file from the dataset page", day)
             return download.download_day(daily[day], raw_dir, day)
         return None
 
@@ -222,6 +251,8 @@ def _download_days(
         daily = download.list_daily_files()
     except NETWORK_ERRORS as e:  # the archived days can still be fetched
         logger.warning("dataset page not available, trying the archive only: %s", e)
+    if daily and logger.isEnabledFor(logging.DEBUG):
+        logger.debug("dataset page: %d daily files, %s to %s", len(daily), min(daily), max(daily))
     fetch = _day_fetcher(raw_dir, daily)
 
     queue = iter(todo)
@@ -273,6 +304,9 @@ def fetch_weather(
     report = Report()
     ingester = _Ingester(ingest, weather.ingest, out_dir, report)
     files = download.hourly_files(download.station_files(station), station, first_year)
+    if logger.isEnabledFor(logging.DEBUG):
+        listed = ", ".join(sorted(files)) or "none"
+        logger.debug("station %s from %d: %s", station, first_year, listed)
     if not files:
         logger.warning("no hourly files for station %s", station)
         report.missing.append(f"ogd-smn_{station.lower()}_h_*.csv")
@@ -288,6 +322,10 @@ def fetch_weather(
         elif not parquet.exists() and ingest != "none":
             ingester.add(csv)  # unchanged on the server, but not cleaned yet
         else:
+            if parquet.exists():
+                logger.debug("%s: unchanged on the server and already cleaned", name)
+            else:
+                logger.debug("%s: unchanged on the server, not cleaned (ingest none)", name)
             report.skipped.append(name)
     ingester.finish()
     return report

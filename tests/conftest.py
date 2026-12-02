@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 import httpx
@@ -16,6 +17,23 @@ def run_in_tmp_dir(tmp_path, monkeypatch):
     Fixtures are read through absolute paths (Path(__file__).parent / "fixtures").
     """
     monkeypatch.chdir(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def package_log_level():
+    """Every test starts with the package logger at its default level: the CLI's --verbose
+    (and `debug_logs`) change it, and a level left over would change what later tests capture."""
+    logger = logging.getLogger("swiss_train_delays")
+    level = logger.level
+    yield
+    logger.setLevel(level)
+
+
+@pytest.fixture
+def debug_logs(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
+    """caplog with the package's DEBUG messages captured, as with `swiss-train-delays -v`."""
+    caplog.set_level(logging.DEBUG, logger="swiss_train_delays")
+    return caplog
 
 
 @pytest.fixture(autouse=True)

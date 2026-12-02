@@ -39,6 +39,7 @@ from swiss_train_delays.common import (
     print_table,
 )
 
+PACKAGE_LOGGER = "swiss_train_delays"  # parent of every module logger of the package
 LOCK_FILE = ".run.lock"  # in --raw-dir: one run at a time (download or clean) per data folder
 
 # The command name is also the name of the dataset's raw, staged and output subfolders
@@ -82,20 +83,32 @@ OutDir = Annotated[Path, typer.Option(help="Output root; one subfolder per datas
 
 
 @app.callback()
-def _setup_logging() -> None:
+def _setup_logging(
+    verbose: Annotated[
+        bool,
+        typer.Option(
+            "--verbose",
+            "-v",
+            help="Also show debug messages: where each day comes from, what is skipped and why, "
+            "how long cleaning takes. Goes before the command: swiss-train-delays -v download ...",
+        ),
+    ] = False,
+) -> None:
     """Runs before every subcommand (`<command> ...`, also `<command> --help`): log this
-    package's messages (INFO and up) to stderr.
+    package's messages (INFO and up, DEBUG too with --verbose) to stderr.
 
-    Other libraries only show warnings: httpx logs every request at INFO, which for range
-    requests would be one line per 8 MB. basicConfig does nothing when logging already has
-    handlers (e.g. under pytest); the package level is set every time.
+    Other libraries only show warnings, also with --verbose: httpx logs every request at INFO,
+    which for range requests would be one line per 8 MB. With --verbose each line also names
+    its module. basicConfig does nothing when logging already has handlers (e.g. under pytest);
+    the package level is set every time.
     """
+    name = "%(name)s: " if verbose else ""
     logging.basicConfig(
         level=logging.WARNING,
-        format="%(asctime)s %(levelname)s %(message)s",
+        format=f"%(asctime)s %(levelname)s {name}%(message)s",
         datefmt="%H:%M:%S",
     )
-    logging.getLogger("swiss_train_delays").setLevel(logging.INFO)
+    logging.getLogger(PACKAGE_LOGGER).setLevel(logging.DEBUG if verbose else logging.INFO)
 
 
 def _fail(message: str) -> NoReturn:
