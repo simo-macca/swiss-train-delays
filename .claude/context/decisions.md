@@ -2,6 +2,13 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-02: type check with pyright (user)
+
+[Why](../../NOTES.md#2026-12-02-type-check-with-pyright).
+
+- pyright 1.1.414 as a dev dependency; `[tool.pyright]` in `pyproject.toml`: `src` and `tests`, Python 3.12, `typeCheckingMode = "standard"`. CI step "Type check" (`uv run pyright`) after the format check; not in pre-commit.
+- Fixed to reach 0 errors: `download.daily_files_from_page` skips a non-string `href`; `trains.is_staged_day` (a bool) instead of passing `STAGED_FILE.match` to `find_files`; a `None` check in `tests/test_settings.py`.
+
 ## 2026-12-02: code readability (user)
 
 [Why](../../NOTES.md#2026-12-02-code-readability).

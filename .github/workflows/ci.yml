@@ -1,4 +1,4 @@
-# Checks on every push and pull request: lint, formatting, Markdown style and tests.
+# Checks on every push and pull request: lint, formatting, type check, Markdown style and tests.
 # Same commands as locally (see README "Checks"); the tests use tiny fixtures, no data.
 name: CI
 
@@ -35,6 +35,10 @@ jobs:
 
       - name: Format check
         run: uv run ruff format --check .
+
+      # pyright from the dev dependencies, settings in pyproject.toml ([tool.pyright])
+      - name: Type check
+        run: uv run pyright
 
       # pre-commit installs the hook environments (Node for markdownlint) into this folder
       - name: Cache pre-commit hooks

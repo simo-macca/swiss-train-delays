@@ -14,7 +14,8 @@ def test_key_comes_from_the_env_file_and_stays_hidden(monkeypatch, tmp_path):
 def test_shell_variable_wins_over_the_env_file(monkeypatch, tmp_path):
     (tmp_path / ".env").write_text("OTD_CKAN_KEY=from-file\n")
     monkeypatch.setenv("OTD_CKAN_KEY", "from-shell")
-    assert Settings().otd_ckan_key.get_secret_value() == "from-shell"
+    key = Settings().otd_ckan_key
+    assert key is not None and key.get_secret_value() == "from-shell"
     monkeypatch.setenv("OTD_CKAN_KEY", "")  # an empty shell variable turns the key off
     assert Settings().otd_ckan_key is None
 

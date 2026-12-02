@@ -68,7 +68,10 @@ def daily_files_from_page(html: str) -> dict[date, str]:
     """Map day -> download URL from the links (`<a href>`) on the dataset page."""
     files = {}
     for link in BeautifulSoup(html, "html.parser").find_all("a", href=True):
-        url = urljoin(DATASET_PAGE, link["href"])  # also works if the page uses relative links
+        href = link.get("href")
+        if not isinstance(href, str):  # bs4 gives a list for multi-valued attributes, never here
+            continue
+        url = urljoin(DATASET_PAGE, href)  # also works if the page uses relative links
         if match := DAILY_LINK.match(url):
             files[date.fromisoformat(match.group(1))] = url
     return files

@@ -135,6 +135,11 @@ def is_daily_csv(name: str) -> bool:
     return name.lower().endswith(FILE_SUFFIX)
 
 
+def is_staged_day(name: str) -> bool:
+    """A staged train day: `<YYYY-MM-DD>.parquet`."""
+    return STAGED_FILE.match(name) is not None
+
+
 def output_name(csv_path: Path) -> str:
     """`2026-11-24_istdaten.csv` -> `2026-11-24.parquet`; other names keep their stem."""
     stem = csv_path.name[: -len(FILE_SUFFIX)] if is_daily_csv(csv_path.name) else csv_path.stem
@@ -303,11 +308,11 @@ def ingest_all(
     if raw_dir.is_dir():
         for csv in sorted(p for p in raw_dir.iterdir() if is_daily_csv(p.name)):
             stage(csv, staged_dir)
-    if not staged_dir.is_dir() or not any(STAGED_FILE.match(p.name) for p in staged_dir.iterdir()):
+    if not staged_dir.is_dir() or not any(is_staged_day(p.name) for p in staged_dir.iterdir()):
         raise FileNotFoundError(
             f"no {FILE_PATTERN} files in {raw_dir} and no staged days in {staged_dir}"
         )
-    days = find_files(staged_dir, STAGED_FILE.match, "<YYYY-MM-DD>.parquet")
+    days = find_files(staged_dir, is_staged_day, "<YYYY-MM-DD>.parquet")
     return [ingest(day, out_dir) for day in days]
 
 

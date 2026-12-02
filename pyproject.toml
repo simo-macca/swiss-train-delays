@@ -28,6 +28,7 @@ build-backend = "uv_build"
 dev = [
     "jupyter>=1.1.1",
     "pre-commit>=4.7.0",
+    "pyright>=1.1.414",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
@@ -39,6 +40,15 @@ target-version = "py312"
 [tool.ruff.lint]
 # pycodestyle, pyflakes, isort, pyupgrade, bugbear
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.pyright]
+# Type check (uv run pyright): the package and the tests, with the project's .venv (also for
+# pyright started from an editor)
+include = ["src", "tests"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

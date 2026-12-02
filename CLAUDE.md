@@ -14,7 +14,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - `uv sync`: install dependencies and the `swiss-train-delays` command (`[project.scripts]` in `pyproject.toml`; `python -m swiss_train_delays` works the same)
 - `uv run pre-commit install`: once per clone, installs the git hooks
 - `uv run pytest`: tests (always allowed)
-- `uv run ruff check .` and `uv run ruff format --check .`: read-only checks (always allowed)
+- `uv run ruff check .`, `uv run ruff format --check .` and `uv run pyright` (type check, settings in `pyproject.toml`): read-only checks (always allowed)
 - `uv run pre-commit run markdownlint-cli2 --all-files`: Markdown style check; the hook runs with `--fix`, so it also corrects what it can (like `ruff format`, only at the end before pushing)
 - `uv run ruff format .`: formatter, only at the end before pushing (the `ruff-format` hook also formats the staged files on each commit)
 - `uv run swiss-train-delays download {trains|weather|all} --from YYYY-MM-DD [--to ...] [--keep-raw]`: downloads the raw files and cleans each one right after it arrives; train CSVs are deleted once cleaned unless `--keep-raw` (network; uses `OTD_CKAN_KEY` if set)
@@ -33,4 +33,4 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 
 Pre-commit hooks (`.pre-commit-config.yaml`): on commit, file hygiene, `ruff check` (no auto-fix), `ruff format`, `markdownlint-cli2` (Markdown style, rules in `.markdownlint-cli2.yaml`, fixes what it can with `--fix`) and a guard that rejects files under `data/`; on push, `pytest`. If `ruff format`, markdownlint or a hygiene hook changes files, the commit stops: re-add the files and commit again.
 
-CI (`.github/workflows/ci.yml`): on every push and pull request, `uv sync --locked`, `ruff check`, `ruff format --check`, markdownlint and `pytest`. No deploy yet.
+CI (`.github/workflows/ci.yml`): on every push and pull request, `uv sync --locked`, `ruff check`, `ruff format --check`, `pyright`, markdownlint and `pytest`. No deploy yet.
