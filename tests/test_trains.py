@@ -4,6 +4,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from samples import TRAINS_SAMPLE, names  # its test journeys: tests/fixtures/README.md
 
 from swiss_train_delays.trains import (
     filter_zurich_sbahn,
@@ -16,33 +17,48 @@ from swiss_train_delays.trains import (
     summary,
 )
 
-SAMPLE = Path(__file__).parent / "fixtures" / "trains_sample.csv"
+
+@pytest.fixture(scope="module")
+def cleaned(tmp_path_factory: pytest.TempPathFactory) -> pl.DataFrame:
+    """The train sample cleaned once for the whole module (the tests only read it)."""
+    return pl.read_parquet(ingest(TRAINS_SAMPLE, tmp_path_factory.mktemp("cleaned")))
 
 
-def s12(df: pl.DataFrame) -> pl.DataFrame:
-    """The main test journey of the sample: S12 Winterthur - Zürich - Brugg."""
-    return df.filter(pl.col("journey_id") == "test:s12")
+def journey(df: pl.DataFrame, journey_id: str) -> pl.DataFrame:
+    """The rows of one test journey, e.g. "test:s12" (S12 Winterthur - Zürich - Brugg)."""
+    return df.filter(pl.col("journey_id") == journey_id)
 
 
-def test_normalise_stop_id_handles_all_bpuic_formats():
-    raw = pl.Series(
-        "bpuic",
-        [
-            "8503000",  # 7 digits
-            "850300301",  # 9 digits: stop + 2-digit suffix
-            "ch:1:sloid:3000:0:1",  # Swiss SLOID without the 85 prefix
-            "ch:1:sloid:91000",  # Swiss SLOID, 5-digit number
-            "ch:1:sloid:1300133:0:5",  # foreign SLOID with a full code
-            "1300142LUINO1",  # unknown foreign format
-            None,
-        ],
-    )
-    result = pl.select(normalise_stop_id(pl.lit(raw))).to_series().to_list()
-    assert result == [8503000, 8503003, 8503000, 8591000, 1300133, None, None]
+def sample_variant(tmp_path: Path, name: str, replace: dict[str, str]) -> Path:
+    """The train sample with some text replaced, written as tmp_path/name."""
+    text = TRAINS_SAMPLE.read_text(encoding="utf-8")
+    for old, new in replace.items():
+        assert old in text, f"{old!r} is not in the sample"
+        text = text.replace(old, new)
+    path = tmp_path / name
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    ("bpuic", "stop_id"),
+    [
+        pytest.param("8503000", 8503000, id="7 digits"),
+        pytest.param("850300301", 8503003, id="9 digits: stop + 2-digit suffix"),
+        pytest.param("ch:1:sloid:3000:0:1", 8503000, id="Swiss SLOID without the 85 prefix"),
+        pytest.param("ch:1:sloid:91000", 8591000, id="Swiss SLOID, 5-digit number"),
+        pytest.param("ch:1:sloid:1300133:0:5", 1300133, id="foreign SLOID with a full code"),
+        pytest.param("1300142LUINO1", None, id="unknown foreign format"),
+        pytest.param(None, None, id="empty"),
+    ],
+)
+def test_normalise_stop_id_handles_all_bpuic_formats(bpuic: str | None, stop_id: int | None):
+    raw = pl.Series("bpuic", [bpuic], dtype=pl.String)
+    assert pl.select(normalise_stop_id(pl.lit(raw))).item() == stop_id
 
 
 def test_filter_keeps_swiss_stops_of_sbahn_journeys_through_zurich():
-    out = filter_zurich_sbahn(read_istdaten(SAMPLE)).collect()
+    out = filter_zurich_sbahn(read_istdaten(TRAINS_SAMPLE)).collect()
 
     # Dropped: Bern S1 (no Zürich stop), IC (not S-Bahn), bus (not a train) and a cancelled
     # single-row journey without category. Kept: the night S-Bahn SN1 (category SN) and an
@@ -60,7 +76,7 @@ def test_filter_keeps_swiss_stops_of_sbahn_journeys_through_zurich():
 
 
 def test_ingest_writes_typed_parquet(tmp_path):
-    out_path = ingest(SAMPLE, tmp_path)
+    out_path = ingest(TRAINS_SAMPLE, tmp_path)
     assert out_path == tmp_path / "trains_sample.parquet"
 
     df = pl.read_parquet(out_path)
@@ -71,7 +87,7 @@ def test_ingest_writes_typed_parquet(tmp_path):
     for col in ["is_extra_journey", "is_cancelled", "is_pass_through"]:
         assert df.schema[col] == pl.Boolean
 
-    first, stadelhofen, *_, brugg = s12(df).iter_rows(named=True)
+    first, stadelhofen, *_, brugg = journey(df, "test:s12").iter_rows(named=True)
     assert first["arr_scheduled"] is None  # first stop has no arrival
     assert stadelhofen["bpuic_raw"] == "850300301"
     # 07:20 Swiss winter time (CET, UTC+1) is 06:20 UTC
@@ -79,9 +95,9 @@ def test_ingest_writes_typed_parquet(tmp_path):
     assert brugg["is_cancelled"] and brugg["arr_actual"] is None
 
 
-def test_delay_label_only_for_confirmed_arrivals(tmp_path):
-    df = s12(pl.read_parquet(ingest(SAMPLE, tmp_path)))
-    labels = df.select("stop_name", "arr_status", "arr_delay_min", "is_delayed").rows()
+def test_delay_label_only_for_confirmed_arrivals(cleaned):
+    s12 = journey(cleaned, "test:s12")
+    labels = s12.select("stop_name", "arr_status", "arr_delay_min", "is_delayed").rows()
     assert labels == [
         ("Winterthur", None, None, None),  # first stop: no arrival
         ("Zürich Stadelhofen", "REAL", 250 / 60, True),
@@ -92,9 +108,8 @@ def test_delay_label_only_for_confirmed_arrivals(tmp_path):
     ]
 
 
-def test_journey_after_midnight_keeps_its_operating_day(tmp_path):
-    df = pl.read_parquet(ingest(SAMPLE, tmp_path)).filter(pl.col("journey_id") == "test:s-midnight")
-    oerlikon, flughafen = df.iter_rows(named=True)
+def test_journey_after_midnight_keeps_its_operating_day(cleaned):
+    oerlikon, flughafen = journey(cleaned, "test:s-midnight").iter_rows(named=True)
     # Operating day 24.11, but the times are on the calendar day 25.11 (local)
     assert oerlikon["operating_day"] == flughafen["operating_day"] == date(2026, 11, 24)
     assert oerlikon["line"] == "S"
@@ -103,8 +118,8 @@ def test_journey_after_midnight_keeps_its_operating_day(tmp_path):
     assert flughafen["arr_delay_min"] == 4.5 and flughafen["is_delayed"]
 
 
-def test_night_sbahn_is_kept(tmp_path):
-    df = pl.read_parquet(ingest(SAMPLE, tmp_path)).filter(pl.col("journey_id") == "test:sn1")
+def test_night_sbahn_is_kept(cleaned):
+    df = journey(cleaned, "test:sn1")
     assert df["service_category"].to_list() == ["SN", "SN"]
     assert df["stop_name"].to_list() == ["Zürich HB", "Winterthur"]
     assert df["arr_delay_min"].to_list() == [None, 1.0]
@@ -113,13 +128,13 @@ def test_night_sbahn_is_kept(tmp_path):
 def test_ingest_all_processes_only_daily_istdaten_files(tmp_path):
     raw = tmp_path / "raw"
     raw.mkdir()
-    shutil.copy(SAMPLE, raw / "2026-11-25_istdaten.csv")
-    shutil.copy(SAMPLE, raw / "2026-11-24_IstDaten.csv")  # upper-case name as on the dataset page
+    shutil.copy(TRAINS_SAMPLE, raw / "2026-11-25_istdaten.csv")
+    shutil.copy(TRAINS_SAMPLE, raw / "2026-11-24_IstDaten.csv")  # upper case, as on the page
     (raw / "ogd-smn_sma_h_recent.csv").write_text("station_abbr;reference_timestamp\n")
 
     out = ingest_all(raw, tmp_path / "out")
     # The weather file is skipped; files are processed in date order
-    assert [p.name for p in out] == [
+    assert names(out) == [
         "2026-11-24.parquet",  # named after the day
         "2026-11-25.parquet",
     ]
@@ -132,8 +147,8 @@ def test_ingest_all_fails_without_daily_files(tmp_path):
         ingest_all(tmp_path)  # only a weather CSV: nothing to ingest
 
 
-def test_label_rules_pass_through_and_implausible_delay(tmp_path):
-    df = pl.read_parquet(ingest(SAMPLE, tmp_path)).filter(pl.col("journey_id") == "test:s-rules")
+def test_label_rules_pass_through_and_implausible_delay(cleaned):
+    df = journey(cleaned, "test:s-rules")
     cols = ["stop_name", "arr_delay_min", "is_delayed", "is_implausible_delay"]
     assert df.select(cols).rows() == [
         ("Zürich HB", None, None, False),  # first stop: no arrival
@@ -145,8 +160,8 @@ def test_label_rules_pass_through_and_implausible_delay(tmp_path):
     ]
 
 
-def test_clock_change_hour_gets_no_label(tmp_path):
-    df = pl.read_parquet(ingest(SAMPLE, tmp_path)).filter(pl.col("journey_id") == "test:s-dst")
+def test_clock_change_hour_gets_no_label(cleaned):
+    df = journey(cleaned, "test:s-dst")
     # 25.10.2026 02:10 and 02:30 local exist twice (clocks go back at 03:00)
     assert df["has_clock_change_time"].to_list() == [True, True]
     hb, oerlikon = df.iter_rows(named=True)
@@ -155,20 +170,56 @@ def test_clock_change_hour_gets_no_label(tmp_path):
     assert df["is_implausible_delay"].to_list() == [False, False]  # missing, not implausible
 
 
-def test_summary_counts_clock_change_rows_and_implausible_delays(tmp_path):
-    s = summary([ingest(SAMPLE, tmp_path)])
-    assert s.select("clock_change_rows", "implausible_delays").row(0) == (2, 2)
+def test_summary_has_one_row_per_file_with_all_counts(tmp_path):
+    s = summary([ingest(TRAINS_SAMPLE, tmp_path)])
+    assert s.row(0, named=True) == {
+        "file": "trains_sample.parquet",
+        "rows": 18,  # s12 (6 Swiss stops), s-rules (6), s-midnight, sn1, s-dst (2 each)
+        "journeys": 5,
+        "stations": 11,
+        "labelled_arrivals": 7,  # 3 in s12, 2 in s-rules, 1 each in s-midnight and sn1
+        "share_delayed": 4 / 7,  # Stadelhofen, Zürich HB, Flughafen, Wipkingen
+        "clock_change_rows": 2,  # s-dst
+        "implausible_delays": 2,  # s-rules: dated a day off, 16 min early
+    }
+
+
+def test_march_clock_change_hour_gets_no_label(tmp_path):
+    # The s-dst journey moved to the March night: 29.03.2026 02:10 and 02:30 don't exist
+    march = sample_variant(
+        tmp_path,
+        "2026-03-28_istdaten.csv",
+        {"24.10.2026;": "28.03.2026;", "25.10.2026 02:": "29.03.2026 02:"},
+    )
+    df = journey(pl.read_parquet(ingest(march, tmp_path / "out")), "test:s-dst")
+    assert df["operating_day"].to_list() == [date(2026, 3, 28)] * 2
+    assert df["has_clock_change_time"].to_list() == [True, True]
+    assert df["dep_scheduled"][0] is None and df["arr_scheduled"][1] is None
+    assert df["arr_delay_min"].to_list() == [None, None]
+
+
+def test_forecast_time_without_seconds_fails_the_day(tmp_path):
+    # NOTES.md, open question 2: the cookbook allows times without seconds; none seen so far.
+    # Today such a day stops with a clear error and writes nothing; this test records that.
+    day = sample_variant(
+        tmp_path,
+        "2026-11-24_istdaten.csv",
+        {"24.11.2026 07:20;24.11.2026 07:24:10": "24.11.2026 07:20;24.11.2026 07:24"},
+    )
+    with pytest.raises(pl.exceptions.InvalidOperationError, match="AN_PROGNOSE"):
+        ingest(day, tmp_path / "out")
+    assert list((tmp_path / "out").iterdir()) == []  # no file, no leftover temporary folder
 
 
 def test_older_files_without_sloid_column_get_an_empty_one(tmp_path):
     # Files from 2025-07-13 to 2025-10-12 have 21 columns: everything but the last, SLOID
     old = tmp_path / "2025-08-01_istdaten.csv"
-    lines = SAMPLE.read_text(encoding="utf-8").splitlines()
+    lines = TRAINS_SAMPLE.read_text(encoding="utf-8").splitlines()
     old.write_text("\n".join(line.rsplit(";", 1)[0] for line in lines) + "\n", encoding="utf-8")
     assert "SLOID" not in old.read_text(encoding="utf-8").splitlines()[0]
 
     df = pl.read_parquet(ingest(old, tmp_path / "out"))
-    new = pl.read_parquet(ingest(SAMPLE, tmp_path / "out_new"))
+    new = pl.read_parquet(ingest(TRAINS_SAMPLE, tmp_path / "out_new"))
     assert df.columns == new.columns  # same output columns for every day
     assert df["sloid"].null_count() == df.height
     assert df.drop("sloid").equals(new.drop("sloid"))
@@ -176,7 +227,7 @@ def test_older_files_without_sloid_column_get_an_empty_one(tmp_path):
 
 def test_staged_copy_keeps_all_trains_and_cleans_the_same(tmp_path):
     raw = tmp_path / "2026-11-24_istdaten.csv"
-    raw.write_bytes(SAMPLE.read_bytes())
+    raw.write_bytes(TRAINS_SAMPLE.read_bytes())
     staged = stage(raw, tmp_path / "staged")
     assert staged == tmp_path / "staged" / "2026-11-24.parquet"
 
@@ -191,7 +242,7 @@ def test_staged_copy_keeps_all_trains_and_cleans_the_same(tmp_path):
 
 
 def test_row_order_does_not_depend_on_the_input_order(tmp_path):
-    lines = SAMPLE.read_text(encoding="utf-8").splitlines()
+    lines = TRAINS_SAMPLE.read_text(encoding="utf-8").splitlines()
     shuffled = tmp_path / "2026-11-24_istdaten.csv"
     shuffled.write_text("\n".join([lines[0], *reversed(lines[1:])]) + "\n", encoding="utf-8")
     # two stops of one journey with the same scheduled minute (as on diversion days)
@@ -207,7 +258,7 @@ def test_row_order_does_not_depend_on_the_input_order(tmp_path):
     tie_b.write_text("\n".join([lines[0], twin, *reversed(s12)]) + "\n", encoding="utf-8")
 
     assert pl.read_parquet(ingest(shuffled, tmp_path / "a")).equals(
-        pl.read_parquet(ingest(SAMPLE, tmp_path / "b"))
+        pl.read_parquet(ingest(TRAINS_SAMPLE, tmp_path / "b"))
     )
     from_a = pl.read_parquet(ingest(tie_a, tmp_path / "c"))
     from_b = pl.read_parquet(ingest(tie_b, tmp_path / "d"))

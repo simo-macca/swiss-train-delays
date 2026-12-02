@@ -30,6 +30,7 @@ dev = [
     "pre-commit>=4.7.0",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
 
@@ -52,3 +53,13 @@ typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+# uv run pytest --cov: which code is measured; branch = also every if/else taken both ways
+source = ["swiss_train_delays"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90  # the run fails below 90% (lines and branches together); CI uses it
+show_missing = true  # list the line numbers not covered
+skip_covered = true  # only show the modules that still miss something

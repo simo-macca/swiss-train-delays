@@ -1,5 +1,6 @@
 import polars as pl
 import pytest
+from samples import names
 
 from swiss_train_delays.common import (
     AlreadyRunning,
@@ -18,7 +19,7 @@ def test_write_parquet_leaves_no_truncated_file_on_failure(tmp_path):
 def test_write_parquet_writes_the_final_file(tmp_path):
     out = write_parquet(pl.DataFrame({"x": [1]}), tmp_path / "sub" / "day.parquet")
     assert pl.read_parquet(out)["x"].to_list() == [1]
-    assert [p.name for p in out.parent.iterdir()] == ["day.parquet"]
+    assert names(out.parent.iterdir()) == ["day.parquet"]
 
 
 def test_only_one_run_can_hold_the_lock(tmp_path):

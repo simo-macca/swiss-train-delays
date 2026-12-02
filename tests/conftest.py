@@ -1,7 +1,10 @@
+from pathlib import Path
+
 import httpx
 import pytest
+from fakes import Dirs, FakeTrainSource
 
-from swiss_train_delays import http_client
+from swiss_train_delays import download, http_client
 
 
 @pytest.fixture(autouse=True)
@@ -69,4 +72,19 @@ def server(monkeypatch):
     fake = FakeServer()
     monkeypatch.setattr(http_client, "_client", http_client.new_client(httpx.MockTransport(fake)))
     monkeypatch.setattr(http_client.time, "sleep", lambda s: None)
+    return fake
+
+
+@pytest.fixture
+def dirs(tmp_path: Path) -> Dirs:
+    return Dirs(raw=tmp_path / "raw", out=tmp_path / "out", staged=tmp_path / "staged")
+
+
+@pytest.fixture
+def train_source(monkeypatch: pytest.MonkeyPatch) -> FakeTrainSource:
+    """A FakeTrainSource in place of the real one: RECENT on the page, ARCHIVED in the archive."""
+    fake = FakeTrainSource()
+    monkeypatch.setattr(download, "list_daily_files", fake.list_daily_files)
+    monkeypatch.setattr(download, "archive_day", fake.archive_day)
+    monkeypatch.setattr(download, "download_day", fake.download_day)
     return fake

@@ -15,13 +15,19 @@ DAILY_URL = (
 )
 
 
-def month_zip(days: dict[str, bytes]) -> bytes:
+def month_zip(days: dict[str, bytes], compression: int = zipfile.ZIP_DEFLATED) -> bytes:
     """A small archive like ist-daten-v2-2026-10.zip: one `<day>_IstDaten.csv` per day."""
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(buffer, "w", compression) as z:
         for day, content in days.items():
             z.writestr(f"{day}_IstDaten.csv", content)
     return buffer.getvalue()
+
+
+def damaged_member(zip_bytes: bytes, content: bytes) -> bytes:
+    """The ZIP with one byte of a stored member's content changed: its CRC no longer matches."""
+    start = zip_bytes.index(content)
+    return zip_bytes[:start] + bytes([content[0] ^ 0xFF]) + zip_bytes[start + 1 :]
 
 
 def test_daily_files_from_page_and_ckan():
@@ -79,9 +85,35 @@ def test_archive_day_is_read_out_of_the_zip(server, tmp_path):
     assert all("Range" in r.headers for r in server.requests)  # never the whole ZIP
 
 
-def test_month_not_archived_raises(server, tmp_path):
-    with pytest.raises(download.NotArchived, match="HTTP 404"):
-        download.archive_day(date(2026, 11, 1), tmp_path)
+@pytest.mark.parametrize(
+    ("archive", "error", "message"),
+    [
+        pytest.param(None, download.NotArchived, "HTTP 404", id="month not archived"),
+        pytest.param(
+            b"not a zip file", http_client.DownloadError, "File is not a zip file", id="not a ZIP"
+        ),
+        pytest.param(
+            damaged_member(month_zip({"2026-10-01": b"day one"}, zipfile.ZIP_STORED), b"day one"),
+            http_client.DownloadError,
+            "2026-10-01_IstDaten.csv is damaged",
+            id="damaged day inside the ZIP",
+        ),
+    ],
+)
+def test_unreadable_archive_raises(server, tmp_path, archive, error, message):
+    if archive is not None:
+        server.files[ZIP_URL] = archive
+    with pytest.raises(error, match=message):
+        download.archive_day(date(2026, 10, 1), tmp_path)
+    assert not (tmp_path / "2026-10-01_istdaten.csv").exists()  # nothing half-written
+
+
+def test_archive_server_error_is_a_download_error_after_retries(server, tmp_path):
+    server.fail_next = [500] * http_client.RETRIES
+    with pytest.raises(http_client.DownloadError, match="HTTP 500") as error:
+        download.archive_day(date(2026, 10, 1), tmp_path)
+    assert not isinstance(error.value, download.NotArchived)  # a 500 is not "not archived"
+    assert len(server.requests) == http_client.RETRIES
 
 
 def test_server_without_range_support_is_rejected_before_reading(monkeypatch):
@@ -132,3 +164,25 @@ def test_download_if_changed_uses_the_etag(server, tmp_path):
 def test_relative_links_on_the_page_are_found():
     html = '<a href="/dataset/x/resource/y/download/2026-11-24_istdaten.csv">day</a>'
     assert download.daily_files_from_page(html) == {date(2026, 11, 24): DAILY_URL}
+
+
+def test_download_day_writes_the_raw_file_of_the_day(server, tmp_path):
+    server.files[DAILY_URL] = b"a;b\n"
+    path = download.download_day(DAILY_URL, tmp_path, date(2026, 11, 24))
+    assert path == tmp_path / "2026-11-24_istdaten.csv" and path.read_bytes() == b"a;b\n"
+
+
+def test_station_files_lists_the_assets_of_the_station(server):
+    url = download.STAC_ITEM.format("sma")
+    assets = {"ogd-smn_sma_h_recent.csv": {"href": "https://x/recent.csv"}}
+    server.files[url] = json.dumps({"assets": assets}).encode()
+    assert download.station_files("SMA") == {"ogd-smn_sma_h_recent.csv": "https://x/recent.csv"}
+
+
+def test_file_without_etag_is_downloaded_every_time(server, tmp_path):
+    url, out = "https://x/ogd-smn_sma_h_recent.csv", tmp_path / "ogd-smn_sma_h_recent.csv"
+    server.files[url] = b"v1"
+    assert download.download_if_changed(url, out) is True
+    assert download.download_if_changed(url, out) is True  # nothing to compare with
+    assert not (tmp_path / "ogd-smn_sma_h_recent.csv.etag").exists()
+    assert "If-None-Match" not in server.requests[-1].headers

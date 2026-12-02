@@ -1,7 +1,9 @@
+import io
 import logging
 
 import httpx
 import pytest
+from samples import names
 
 from swiss_train_delays import http_client
 
@@ -29,7 +31,7 @@ def test_download_file_writes_via_part_file(server, tmp_path):
     server.files["https://x/day.csv"] = b"a;b\n1;2\n"
     out = http_client.download_file("https://x/day.csv", tmp_path / "raw" / "day.csv")
     assert out.read_bytes() == b"a;b\n1;2\n"
-    assert [p.name for p in out.parent.iterdir()] == ["day.csv"]  # no .part left
+    assert names(out.parent.iterdir()) == ["day.csv"]  # no .part left
 
 
 def test_disk_errors_are_not_retried(server, tmp_path):
@@ -81,3 +83,36 @@ def test_each_retry_is_logged_as_a_warning(server, caplog):
     retries = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(retries) == 1 and "Retrying" in retries[0].getMessage()
     assert retries[0].name == "swiss_train_delays.http_client"
+
+
+@pytest.mark.parametrize(
+    ("content_range", "body", "message"),
+    [
+        pytest.param("bytes 5-9/10", b"12345", "bad answer to a range request", id="wrong part"),
+        pytest.param("bytes 0-4/10", b"", "range request returned 0 bytes", id="empty answer"),
+    ],
+)
+def test_range_reader_rejects_a_wrong_answer(
+    monkeypatch, content_range: str, body: bytes, message: str
+):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.headers["Range"] == "bytes=0-0":  # RangeReader.open asks for the size first
+            return httpx.Response(206, headers={"Content-Range": "bytes 0-0/10"}, content=b"x")
+        return httpx.Response(206, headers={"Content-Range": content_range}, content=body)
+
+    fake = http_client.new_client(httpx.MockTransport(handler))
+    monkeypatch.setattr(http_client, "_client", fake)
+    reader = http_client.RangeReader.open("https://x/file.zip")
+    with pytest.raises(http_client.DownloadError, match=message):
+        reader.read(5)
+
+
+def test_range_reader_reads_and_seeks(server):
+    server.files["https://x/file.zip"] = b"0123456789"
+    reader = http_client.RangeReader.open("https://x/file.zip")
+    assert reader.size == 10 and reader.read(4) == b"0123"
+    reader.seek(-3, io.SEEK_END)
+    assert reader.tell() == 7 and reader.read(10) == b"789"
+    requests = len(server.requests)
+    assert reader.read(1) == b""  # end of the file
+    assert len(server.requests) == requests  # answered without a request
