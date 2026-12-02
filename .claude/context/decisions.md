@@ -163,7 +163,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 [Why](../../NOTES.md#add-a-github-workflow-for-checks-and-a-github-pages-deploy-2026-11-26).
 
-- `.github/workflows/ci.yml`: `uv sync --locked`, `ruff check`, `ruff format --check`, markdownlint, `pytest` on every push and pull request. Actions pinned to exact versions (checkout v7.0.1, setup-uv v10.4.0, uv 0.13.6). GitHub Pages deploy later.
+- `.github/workflows/ci.yml`: `uv sync --locked`, `ruff check`, `ruff format --check`, markdownlint, `pytest` on every push and pull request. Actions pinned to exact versions (checkout v7.0.1, setup-uv v10.4.0, uv 0.13.12 since 2026-12-02). GitHub Pages deploy later.
 
 ## 2026-11-26: documentation layout (user)
 
