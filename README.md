@@ -6,7 +6,7 @@ Personal portfolio project: predicting train delays in the Zurich S-Bahn area fr
 
 ## Quick start
 
-Requires [uv](https://docs.astral.sh/uv/); uv installs Python 3.12 if needed.
+Requires [uv](https://docs.astral.sh/uv/); uv installs Python 3.14 if needed.
 
 ```bash
 uv sync

@@ -2,6 +2,14 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-02: Python 3.14 (user)
+
+[Why](../../NOTES.md#2026-12-02-python-314).
+
+- `.python-version` 3.14, `requires-python = ">=3.14"`, ruff `target-version = "py314"`, pyright `pythonVersion = "3.14"`; `uv.lock` re-resolved (wheels for older Pythons dropped). Ruff UP037: the quoted return annotation of `http_client.RangeReader.open` unquoted (PEP 649/749 evaluates annotations lazily). Tests, pyright and coverage unchanged; the suite was also run on 3.15.2 (103 passed).
+- Python 3.14 brings nothing for this project's logging (its only logging change is a context manager for `QueueListener`, unused here).
+- Fixed on the way: `common.write_parquet` could leave its hidden temporary folder behind after a failed write, because Polars' writer threads were still writing into it while `rmtree` ran (the flaky `test_write_parquet_leaves_no_truncated_file_on_failure`, more frequent on 3.14). `common._remove_dir` tries again until the folder is gone (at most 1 s), then gives up with a WARNING (`common.logger`). Before: 1 failure in 40 runs; after: none in 140. Both paths are tested.
+
 ## 2026-12-02: test readability and coverage (user)
 
 [Why](../../NOTES.md#2026-12-02-test-readability-and-coverage).
@@ -14,7 +22,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 [Why](../../NOTES.md#2026-12-02-type-check-with-pyright).
 
-- pyright 1.1.414 as a dev dependency; `[tool.pyright]` in `pyproject.toml`: `src` and `tests`, Python 3.12, `typeCheckingMode = "standard"`. CI step "Type check" (`uv run pyright`) after the format check; not in pre-commit.
+- pyright 1.1.414 as a dev dependency; `[tool.pyright]` in `pyproject.toml`: `src` and `tests`, Python 3.12 (3.14 since the move below), `typeCheckingMode = "standard"`. CI step "Type check" (`uv run pyright`) after the format check; not in pre-commit.
 - Fixed to reach 0 errors: `download.daily_files_from_page` skips a non-string `href`; `trains.is_staged_day` (a bool) instead of passing `STAGED_FILE.match` to `find_files`; a `None` check in `tests/test_settings.py`.
 
 ## 2026-12-02: code readability (user)

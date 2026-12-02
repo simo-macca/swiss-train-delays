@@ -1,7 +1,9 @@
 """Helpers shared by the dataset modules (`trains`, `weather`): folders, file lookup, writing."""
 
+import logging
 import shutil
 import tempfile
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -11,6 +13,8 @@ import polars as pl
 
 RAW_DIR = Path("data/raw")  # downloaded source files, one subfolder per dataset
 STAGED_DIR = Path("data/staged")  # compact copies of the raw files (trains only), per dataset
+logger = logging.getLogger(__name__)
+
 PROCESSED_DIR = Path("data/processed")  # Parquet output, one subfolder per dataset
 
 
@@ -57,7 +61,7 @@ def write_parquet(data: pl.DataFrame | pl.LazyFrame, out_path: Path) -> Path:
     Written into a hidden temporary folder next to out_path and moved into place when complete,
     so an interrupted or failed run (Ctrl-C, full disk, a bad value) never leaves a truncated
     file that looks finished. On failure the whole temporary folder is removed: Polars' writer
-    threads can still create their file a moment after the error is raised.
+    threads can still create their file a moment after the error is raised (see _remove_dir).
     """
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_dir = Path(tempfile.mkdtemp(prefix=f".{out_path.name}.", dir=out_path.parent))
@@ -69,8 +73,24 @@ def write_parquet(data: pl.DataFrame | pl.LazyFrame, out_path: Path) -> Path:
             data.write_parquet(tmp_file)
         tmp_file.replace(out_path)
     finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
+        _remove_dir(tmp_dir)
     return out_path
+
+
+def _remove_dir(path: Path, attempts: int = 50, wait_s: float = 0.02) -> None:
+    """Remove a folder even while another thread is still writing into it.
+
+    After a failed sink, Polars' writer threads can create or finish a file in the folder while
+    it is being removed, so one rmtree can leave it behind; try again until it is gone (at most
+    attempts x wait_s, 1 s by default). Only a failed write ever needs a second attempt. A folder
+    that can't be removed at all (e.g. permissions) stays, with a warning.
+    """
+    for _ in range(attempts):
+        shutil.rmtree(path, ignore_errors=True)
+        if not path.exists():
+            return
+        time.sleep(wait_s)
+    logger.warning("could not remove the temporary folder %s; delete it by hand", path)
 
 
 def print_table(df: pl.DataFrame) -> None:
