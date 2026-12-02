@@ -5,7 +5,7 @@ description = "Predicting train delays in the Zurich S-Bahn area from Swiss open
 authors = [
     { name = "Simone Maccario", email = "simone.maccario04@gmail.com" }
 ]
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "beautifulsoup4>=4.15.0",
     "duckdb>=2.0.1",
@@ -36,7 +36,7 @@ dev = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py314"
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, isort, pyupgrade, bugbear
@@ -48,7 +48,7 @@ select = ["E", "F", "I", "UP", "B"]
 include = ["src", "tests"]
 venvPath = "."
 venv = ".venv"
-pythonVersion = "3.12"
+pythonVersion = "3.14"
 typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]

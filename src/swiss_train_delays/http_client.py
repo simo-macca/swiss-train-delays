@@ -160,7 +160,7 @@ class RangeReader(io.RawIOBase):
         self.url, self.size, self.pos = url, size, 0
 
     @classmethod
-    def open(cls, url: str) -> "RangeReader":
+    def open(cls, url: str) -> RangeReader:
         """Find the file size with a 1-byte range request (HEAD isn't allowed everywhere)."""
 
         def check(response: httpx.Response) -> None:
