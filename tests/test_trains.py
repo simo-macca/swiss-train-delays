@@ -1,5 +1,6 @@
 import shutil
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 import polars as pl
 import pytest
@@ -26,6 +27,17 @@ def cleaned(tmp_path_factory: pytest.TempPathFactory) -> pl.DataFrame:
 def journey(df: pl.DataFrame, journey_id: str) -> pl.DataFrame:
     """The rows of one test journey, e.g. "test:s12" (S12 Winterthur - Zürich - Brugg)."""
     return df.filter(pl.col("journey_id") == journey_id)
+
+
+def sample_variant(tmp_path: Path, name: str, replace: dict[str, str]) -> Path:
+    """The train sample with some text replaced, written as tmp_path/name."""
+    text = TRAINS_SAMPLE.read_text(encoding="utf-8")
+    for old, new in replace.items():
+        assert old in text, f"{old!r} is not in the sample"
+        text = text.replace(old, new)
+    path = tmp_path / name
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
 @pytest.mark.parametrize(
@@ -158,9 +170,45 @@ def test_clock_change_hour_gets_no_label(cleaned):
     assert df["is_implausible_delay"].to_list() == [False, False]  # missing, not implausible
 
 
-def test_summary_counts_clock_change_rows_and_implausible_delays(tmp_path):
+def test_summary_has_one_row_per_file_with_all_counts(tmp_path):
     s = summary([ingest(TRAINS_SAMPLE, tmp_path)])
-    assert s.select("clock_change_rows", "implausible_delays").row(0) == (2, 2)
+    assert s.row(0, named=True) == {
+        "file": "trains_sample.parquet",
+        "rows": 18,  # s12 (6 Swiss stops), s-rules (6), s-midnight, sn1, s-dst (2 each)
+        "journeys": 5,
+        "stations": 11,
+        "labelled_arrivals": 7,  # 3 in s12, 2 in s-rules, 1 each in s-midnight and sn1
+        "share_delayed": 4 / 7,  # Stadelhofen, Zürich HB, Flughafen, Wipkingen
+        "clock_change_rows": 2,  # s-dst
+        "implausible_delays": 2,  # s-rules: dated a day off, 16 min early
+    }
+
+
+def test_march_clock_change_hour_gets_no_label(tmp_path):
+    # The s-dst journey moved to the March night: 29.03.2026 02:10 and 02:30 don't exist
+    march = sample_variant(
+        tmp_path,
+        "2026-03-28_istdaten.csv",
+        {"24.10.2026;": "28.03.2026;", "25.10.2026 02:": "29.03.2026 02:"},
+    )
+    df = journey(pl.read_parquet(ingest(march, tmp_path / "out")), "test:s-dst")
+    assert df["operating_day"].to_list() == [date(2026, 3, 28)] * 2
+    assert df["has_clock_change_time"].to_list() == [True, True]
+    assert df["dep_scheduled"][0] is None and df["arr_scheduled"][1] is None
+    assert df["arr_delay_min"].to_list() == [None, None]
+
+
+def test_forecast_time_without_seconds_fails_the_day(tmp_path):
+    # NOTES.md, open question 2: the cookbook allows times without seconds; none seen so far.
+    # Today such a day stops with a clear error and writes nothing; this test records that.
+    day = sample_variant(
+        tmp_path,
+        "2026-11-24_istdaten.csv",
+        {"24.11.2026 07:20;24.11.2026 07:24:10": "24.11.2026 07:20;24.11.2026 07:24"},
+    )
+    with pytest.raises(pl.exceptions.InvalidOperationError, match="AN_PROGNOSE"):
+        ingest(day, tmp_path / "out")
+    assert list((tmp_path / "out").iterdir()) == []  # no file, no leftover temporary folder
 
 
 def test_older_files_without_sloid_column_get_an_empty_one(tmp_path):

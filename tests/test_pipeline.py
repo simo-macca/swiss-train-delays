@@ -247,6 +247,27 @@ class TestFetchWeather:
         third = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)  # unchanged, no Parquet
         assert names(third.written) == ["sma_h_recent.parquet"]
 
+    def test_force_forgets_the_etag_and_none_only_downloads(self, monkeypatch, dirs):
+        etag = dirs.raw / (self.NAME + ".etag")
+        etag_seen: list[bool] = []
+
+        def download_if_changed(url: str, out_path: Path) -> bool:
+            etag_seen.append(etag.exists())
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(WEATHER_SAMPLE, out_path)
+            etag.write_text('"v1"')
+            return True
+
+        monkeypatch.setattr(
+            download, "station_files", lambda station: {self.NAME: "https://x/" + self.NAME}
+        )
+        monkeypatch.setattr(download, "download_if_changed", download_if_changed)
+
+        report = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, ingest="none")
+        assert names(report.downloaded) == [self.NAME] and report.written == []  # not cleaned
+        pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, force=True)
+        assert etag_seen == [False, False]  # force deleted the saved ETag before asking
+
     def test_station_without_hourly_files_is_reported_by_pattern(self, monkeypatch, dirs, caplog):
         monkeypatch.setattr(download, "station_files", lambda station: {"other.csv": "https://x"})
         report = pipeline.fetch_weather("XYZ", 2025, dirs.raw, dirs.out)

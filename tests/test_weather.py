@@ -41,10 +41,24 @@ def test_empty_fields_become_null():
     assert df["soil_temp_5cm_c"].null_count() == df.height
 
 
-def test_unexpected_header_fails(tmp_path):
+@pytest.mark.parametrize(
+    ("header", "message"),
+    [
+        pytest.param(
+            [*EXPECTED_HEADER, "new_param"], r"missing \[\], extra \['new_param'\]", id="extra"
+        ),
+        pytest.param(EXPECTED_HEADER[:-1], r"missing \['tso020hs'\], extra \[\]", id="missing"),
+        pytest.param(
+            [EXPECTED_HEADER[1], EXPECTED_HEADER[0], *EXPECTED_HEADER[2:]],
+            "columns in an unexpected order",
+            id="order",
+        ),
+    ],
+)
+def test_unexpected_header_fails(tmp_path, header: list[str], message: str):
     bad = tmp_path / "ogd-smn_sma_h_recent.csv"
-    bad.write_text(";".join([*EXPECTED_HEADER, "new_param"]) + "\n")
-    with pytest.raises(ValueError, match="extra \\['new_param'\\]"):
+    bad.write_text(";".join(header) + "\n")
+    with pytest.raises(ValueError, match=message):
         read_weather(bad)
 
 

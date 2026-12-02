@@ -1,4 +1,6 @@
 import shutil
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -25,6 +27,30 @@ def raw_dir(tmp_path):
     shutil.copy(TRAINS_SAMPLE, raw / "trains" / "2026-11-24_istdaten.csv")
     shutil.copy(WEATHER_SAMPLE, raw / "weather" / "ogd-smn_sma_h_recent.csv")
     return raw
+
+
+@dataclass
+class FakePipeline:
+    """Stands in for pipeline.fetch_trains / fetch_weather: records each call as
+    (name, args, options) and returns the Report stored under the name (default: empty)."""
+
+    calls: list[tuple[str, tuple, dict]] = field(default_factory=list)
+    reports: dict[str, pipeline.Report] = field(default_factory=dict)
+
+    def function(self, name: str) -> Callable[..., pipeline.Report]:
+        def fetch(*args, **options) -> pipeline.Report:
+            self.calls.append((name, args, options))
+            return self.reports.get(name, pipeline.Report())
+
+        return fetch
+
+
+@pytest.fixture
+def fake_pipeline(monkeypatch) -> FakePipeline:
+    fake = FakePipeline()
+    monkeypatch.setattr(pipeline, "fetch_trains", fake.function("fetch_trains"))
+    monkeypatch.setattr(pipeline, "fetch_weather", fake.function("fetch_weather"))
+    return fake
 
 
 def test_all_writes_one_folder_per_dataset(raw_dir, tmp_path):
@@ -99,29 +125,57 @@ def test_missing_folder_or_files_give_an_error_message(raw_dir):
     assert "weather not found (expected ogd-smn_*_h_*.csv files there)" in result.output
 
 
-def test_download_passes_the_options_to_the_pipeline(monkeypatch, tmp_path):
-    calls = []
-
-    def fake_fetch_trains(*args, **options):
-        calls.append((args, options))
-        return pipeline.Report()
-
-    monkeypatch.setattr(pipeline, "fetch_trains", fake_fetch_trains)
+def test_download_trains_passes_the_options_to_the_pipeline(fake_pipeline, tmp_path):
     result = run(
         "download", "trains", "--from", "2026-11-01", "--to", "2026-11-03",
-        "--keep-raw", "--workers", "2", "--ingest", "end",
+        "--keep-raw", "--workers", "2", "--ingest", "end", "--raw-dir", tmp_path / "raw",
     )  # fmt: skip
     assert result.exit_code == 0, result.output
-    (start, end, _raw, _out), options = calls[0]
+    [(name, (start, end, raw, out), options)] = fake_pipeline.calls
+    assert name == "fetch_trains"
     assert (str(start), str(end)) == ("2026-11-01", "2026-11-03")
-    assert {k: options[k] for k in ("ingest", "keep_raw", "force", "workers")} == {
-        "ingest": "end", "keep_raw": True, "force": False, "workers": 2
+    assert (raw, out) == (tmp_path / "raw" / "trains", cli.PROCESSED_DIR / "trains")
+    assert options == {
+        "ingest": "end", "keep_raw": True, "force": False,
+        "staged_dir": cli.STAGED_DIR / "trains", "workers": 2,
     }  # fmt: skip
     assert "trains: 0 downloaded" in result.output
 
 
-def test_second_run_on_the_same_folder_stops(monkeypatch, tmp_path):
-    monkeypatch.setattr(pipeline, "fetch_trains", lambda *args, **options: pipeline.Report())
+def test_download_weather_passes_station_year_and_options(fake_pipeline):
+    result = run(
+        "download", "weather", "--from", "2024-05-01", "--station", "KLO",
+        "--force", "--ingest", "none",
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    [(name, args, options)] = fake_pipeline.calls
+    assert name == "fetch_weather"
+    assert args == ("KLO", 2024, cli.RAW_DIR / "weather", cli.PROCESSED_DIR / "weather")
+    assert options == {"ingest": "none", "force": True}
+
+
+def test_download_all_runs_trains_then_weather_and_reports_both(fake_pipeline):
+    trains = pipeline.Report(missing=["2026-11-24"], skipped=["2026-11-23"])
+    fake_pipeline.reports["fetch_trains"] = trains
+    result = run("download", "all", "--from", "2026-11-23", "--to", "2026-11-24")
+    assert result.exit_code == 0, result.output
+    assert [name for name, _, _ in fake_pipeline.calls] == ["fetch_trains", "fetch_weather"]
+    assert (
+        "trains: 0 downloaded, 0 cleaned, 1 already there, 1 not available (2026-11-24)"
+        in result.output
+    )
+    assert "weather: 0 downloaded, 0 cleaned, 0 already there, 0 not available" in result.output
+
+
+def test_lock_that_cannot_be_created_gives_an_error(fake_pipeline, tmp_path):
+    raw = tmp_path / "raw"
+    raw.write_text("a file, not a folder")  # the lock file can't be created inside it
+    result = run("download", "trains", "--from", "2026-11-01", "--raw-dir", raw)
+    assert result.exit_code == 2 and f"can't lock {raw}" in result.output
+    assert fake_pipeline.calls == []
+
+
+def test_second_run_on_the_same_folder_stops(fake_pipeline, tmp_path):
     raw = tmp_path / "raw"
     with exclusive_lock(raw / cli.LOCK_FILE):  # a first run is still going
         result = run("download", "trains", "--from", "2026-11-01", "--raw-dir", raw)
