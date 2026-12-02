@@ -7,55 +7,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from swiss_train_delays import download
+from swiss_train_delays import download, http_client
 
 ZIP_URL = download.archive_url(2026, 10)
 DAILY_URL = (
     "https://data.opentransportdata.swiss/dataset/x/resource/y/download/2026-11-24_istdaten.csv"
 )
-
-
-class FakeServer:
-    """httpx transport handler: serves bytes per URL, honours Range and If-None-Match, records
-    the requests and can fail the next ones."""
-
-    def __init__(self):
-        self.files: dict[str, bytes] = {}
-        self.etags: dict[str, str] = {}
-        self.redirects: dict[str, str] = {}
-        self.requests: list[httpx.Request] = []
-        self.fail_next: list[int | Exception] = []  # HTTP codes or exceptions, served first
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        url = str(request.url)
-        self.requests.append(request)
-        if self.fail_next:
-            failure = self.fail_next.pop(0)
-            if isinstance(failure, Exception):
-                raise failure
-            return httpx.Response(failure)
-        if url in self.redirects:
-            return httpx.Response(302, headers={"Location": self.redirects[url]})
-        if url not in self.files:
-            return httpx.Response(404)
-        body, etag = self.files[url], self.etags.get(url)
-        if etag and request.headers.get("If-None-Match") == etag:
-            return httpx.Response(304)
-        headers = {"ETag": etag} if etag else {}
-        if range_header := request.headers.get("Range"):
-            start, end = map(int, range_header.removeprefix("bytes=").split("-"))
-            headers["Content-Range"] = f"bytes {start}-{end}/{len(body)}"
-            return httpx.Response(206, headers=headers, content=body[start : end + 1])
-        return httpx.Response(200, headers=headers, content=body)
-
-
-@pytest.fixture
-def server(monkeypatch):
-    fake = FakeServer()
-    # the real client settings (User-Agent, redirects ...), only the transport is fake
-    monkeypatch.setattr(download, "_client", download.new_client(httpx.MockTransport(fake)))
-    monkeypatch.setattr(download.time, "sleep", lambda s: None)  # no waiting between retries
-    return fake
 
 
 def month_zip(days: dict[str, bytes]) -> bytes:
@@ -100,7 +57,7 @@ def test_list_daily_files_uses_ckan_only_with_a_key(server, monkeypatch):
     monkeypatch.setenv("OTD_CKAN_KEY", "secret")
     assert list(download.list_daily_files()) == [date(2026, 11, 25)]  # from the API
     assert server.requests[-1].headers["Authorization"] == "Bearer secret"
-    assert server.requests[-1].headers["User-Agent"] == download.USER_AGENT
+    assert server.requests[-1].headers["User-Agent"] == http_client.USER_AGENT
 
 
 def test_ckan_key_is_not_sent_to_another_host_on_redirect(server, monkeypatch):
@@ -111,63 +68,6 @@ def test_ckan_key_is_not_sent_to_another_host_on_redirect(server, monkeypatch):
     download.list_daily_files()
     assert str(server.requests[-1].url) == elsewhere
     assert "Authorization" not in server.requests[-1].headers
-
-
-def test_server_errors_and_broken_connections_are_retried_but_not_404(server):
-    server.files["https://x/file"] = b"ok"
-    server.fail_next = [503, 429, httpx.ReadError("connection reset")]
-    assert download.fetch_bytes("https://x/file").content == b"ok"
-    assert len(server.requests) == 4
-
-    with pytest.raises(httpx.HTTPStatusError):
-        download.fetch_bytes("https://x/missing")
-    assert len(server.requests) == 5  # 404 is not retried
-
-
-def test_fetch_gives_up_after_the_last_retry(server):
-    server.files["https://x/file"] = b"ok"
-    server.fail_next = [503] * download.RETRIES
-    with pytest.raises(httpx.HTTPStatusError):
-        download.fetch_bytes("https://x/file")
-    assert len(server.requests) == download.RETRIES
-
-
-def test_download_file_writes_via_part_file(server, tmp_path):
-    server.files["https://x/day.csv"] = b"a;b\n1;2\n"
-    out = download.download_file("https://x/day.csv", tmp_path / "raw" / "day.csv")
-    assert out.read_bytes() == b"a;b\n1;2\n"
-    assert [p.name for p in out.parent.iterdir()] == ["day.csv"]  # no .part left
-
-
-def test_disk_errors_are_not_retried(server, tmp_path):
-    server.files["https://x/day.csv"] = b"data"
-    (tmp_path / "day.csv.part").mkdir()  # opening the .part file for writing fails
-    with pytest.raises(download.LocalWriteError):
-        download.download_file("https://x/day.csv", tmp_path / "day.csv")
-    assert len(server.requests) == 1
-
-
-def test_full_disk_on_close_is_a_local_error(server, monkeypatch, tmp_path):
-    server.files["https://x/day.csv"] = b"data"
-    real_open = open
-
-    class FullDisk:
-        def __init__(self, *args):
-            self.f = real_open(*args)
-
-        def write(self, data):
-            return self.f.write(data)
-
-        def close(self):
-            self.f.close()
-            raise OSError(28, "No space left on device")
-
-    monkeypatch.setattr("builtins.open", lambda *args: FullDisk(*args))
-    with pytest.raises(download.LocalWriteError, match="No space left"):
-        download.download_file("https://x/day.csv", tmp_path / "day.csv")
-    monkeypatch.undo()
-    assert len(server.requests) == 1  # not retried
-    assert list(tmp_path.iterdir()) == []  # .part removed
 
 
 def test_archive_day_is_read_out_of_the_zip(server, tmp_path):
@@ -192,8 +92,10 @@ def test_server_without_range_support_is_rejected_before_reading(monkeypatch):
     def ignore_range(request):  # answers 200 with the whole file
         return httpx.Response(200, stream=NeverRead())
 
-    monkeypatch.setattr(download, "_client", download.new_client(httpx.MockTransport(ignore_range)))
-    with pytest.raises(download.DownloadError, match="range requests"):
+    monkeypatch.setattr(
+        http_client, "_client", http_client.new_client(httpx.MockTransport(ignore_range))
+    )
+    with pytest.raises(http_client.DownloadError, match="range requests"):
         download.archive_day(date(2026, 10, 1), Path("unused"))
 
 
@@ -230,14 +132,3 @@ def test_download_if_changed_uses_the_etag(server, tmp_path):
 def test_relative_links_on_the_page_are_found():
     html = '<a href="/dataset/x/resource/y/download/2026-11-24_istdaten.csv">day</a>'
     assert download.daily_files_from_page(html) == {date(2026, 11, 24): DAILY_URL}
-
-
-def test_stopped_download_leaves_no_file(server, tmp_path):
-    server.files["https://x/day.csv"] = b"data"
-    download.stop_downloads.set()
-    try:
-        with pytest.raises(download.DownloadError, match="stopped"):
-            download.download_file("https://x/day.csv", tmp_path / "day.csv")
-    finally:
-        download.stop_downloads.clear()
-    assert list(tmp_path.iterdir()) == []

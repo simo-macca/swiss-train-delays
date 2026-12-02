@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from swiss_train_delays import download, pipeline
+from swiss_train_delays import download, http_client, pipeline
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TRAINS_SAMPLE = FIXTURES / "trains_sample.csv"
@@ -94,7 +94,7 @@ def test_unreadable_archive_falls_back_to_the_dataset_page(
     fake_trains_source, monkeypatch, tmp_path
 ):
     def broken(day, out_dir):
-        raise download.DownloadError("ZIP is damaged")
+        raise http_client.DownloadError("ZIP is damaged")
 
     monkeypatch.setattr(download, "archive_day", broken)
     report = pipeline.fetch_trains(RECENT, RECENT, tmp_path / "raw", tmp_path / "out")
@@ -105,14 +105,14 @@ def test_stopping_run_does_not_fall_back_to_the_dataset_page(
     fake_trains_source, monkeypatch, tmp_path
 ):
     def stopped(day, out_dir):
-        download.stop_downloads.set()  # as after Ctrl-C: the archive read stops mid-file
-        raise download.DownloadError("stopped while writing")
+        http_client.stop_downloads.set()  # as after Ctrl-C: the archive read stops mid-file
+        raise http_client.DownloadError("stopped while writing")
 
     monkeypatch.setattr(download, "archive_day", stopped)
     try:
         report = pipeline.fetch_trains(RECENT, RECENT, tmp_path / "raw", tmp_path / "out")
     finally:
-        download.stop_downloads.clear()
+        http_client.stop_downloads.clear()
     assert fake_trains_source == [] and report.missing == ["2026-11-24"]  # no 660 MB download
 
 
@@ -217,7 +217,7 @@ def test_failed_day_is_reported_and_the_run_continues(
 
     def flaky(url, out_dir, day):
         if day == RECENT:
-            raise download.DownloadError("HTTP 403: signed URL expired")
+            raise http_client.DownloadError("HTTP 403: signed URL expired")
         return real(url, out_dir, day)
 
     monkeypatch.setattr(download, "download_day", flaky)
@@ -254,10 +254,10 @@ def test_force_downloads_again_and_raw_is_deleted_with_end(fake_trains_source, t
 
 def test_disk_full_stops_the_run(fake_trains_source, monkeypatch, tmp_path):
     def disk_full(url, out_dir, day):
-        raise download.LocalWriteError("no space left on device")
+        raise http_client.LocalWriteError("no space left on device")
 
     monkeypatch.setattr(download, "download_day", disk_full)
-    with pytest.raises(download.LocalWriteError):
+    with pytest.raises(http_client.LocalWriteError):
         pipeline.fetch_trains(RECENT, RECENT, tmp_path / "raw", tmp_path / "out")
 
 
@@ -318,3 +318,10 @@ def test_at_most_workers_downloads_run_at_the_same_time(monkeypatch, tmp_path):
     report = pipeline.fetch_trains(days[0], days[-1], tmp_path / "raw", tmp_path / "out", workers=2)
     assert peak <= 2 and len(report.written) == 10
     assert [p.name for p in report.written] == sorted(p.name for p in report.written)
+
+
+def test_station_without_hourly_files_is_reported_by_pattern(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(download, "station_files", lambda station: {"other.csv": "https://x"})
+    report = pipeline.fetch_weather("XYZ", 2025, tmp_path / "raw", tmp_path / "out")
+    assert report.missing == ["ogd-smn_xyz_h_*.csv"] and report.written == []
+    assert "no hourly files for station XYZ" in caplog.text

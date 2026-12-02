@@ -200,61 +200,43 @@ def download(
     if last < first:
         _fail("--to is before --from")
     with _one_run_at_a_time(raw_dir):
-        _download(
-            dataset,
-            first,
-            last,
-            station,
-            ingest,
-            keep_raw,
-            force,
-            workers,
-            raw_dir,
-            staged_dir,
-            out_dir,
-        )
+        for name in DATASETS if dataset == "all" else [dataset.value]:
+            if name == "trains":
+                report = pipeline.fetch_trains(
+                    first,
+                    last,
+                    raw_dir / name,
+                    out_dir / name,
+                    ingest=ingest.value,
+                    keep_raw=keep_raw,
+                    force=force,
+                    staged_dir=staged_dir / name,
+                    workers=workers,
+                )
+            else:
+                report = pipeline.fetch_weather(
+                    station,
+                    first.year,
+                    raw_dir / name,
+                    out_dir / name,
+                    ingest=ingest.value,
+                    force=force,
+                )
+            _print_report(name, report)
 
 
-def _download(
-    dataset: Dataset,
-    first: date,
-    last: date,
-    station: str,
-    ingest: IngestMode,
-    keep_raw: bool,
-    force: bool,
-    workers: int,
-    raw_dir: Path,
-    staged_dir: Path,
-    out_dir: Path,
-) -> None:
-    """Download (and clean) each chosen dataset, then print its summary."""
-    for name in DATASETS if dataset == "all" else [dataset.value]:
-        if name == "trains":
-            report = pipeline.fetch_trains(
-                first,
-                last,
-                raw_dir / name,
-                out_dir / name,
-                ingest.value,
-                keep_raw,
-                force,
-                staged_dir / name,
-                workers,
-            )
-        else:
-            report = pipeline.fetch_weather(
-                station, first.year, raw_dir / name, out_dir / name, ingest.value, force
-            )
-        for out_path in report.written:
-            typer.echo(f"wrote {out_path}")
-        if report.written:
-            print_table(DATASETS[name].summary(report.written))
-        typer.echo(
-            f"{name}: {len(report.downloaded)} downloaded, {len(report.written)} cleaned, "
-            f"{len(report.skipped)} already there, {len(report.missing)} not available"
-            + (f" ({', '.join(report.missing)})" if report.missing else "")
-        )
+def _print_report(name: str, report: pipeline.Report) -> None:
+    """The files written, the summary table and one count line, e.g.
+    `trains: 3 downloaded, 3 cleaned, 0 already there, 1 not available (2026-11-24)`."""
+    for out_path in report.written:
+        typer.echo(f"wrote {out_path}")
+    if report.written:
+        print_table(DATASETS[name].summary(report.written))
+    missing = f" ({', '.join(report.missing)})" if report.missing else ""
+    typer.echo(
+        f"{name}: {len(report.downloaded)} downloaded, {len(report.written)} cleaned, "
+        f"{len(report.skipped)} already there, {len(report.missing)} not available{missing}"
+    )
 
 
 def main() -> None:

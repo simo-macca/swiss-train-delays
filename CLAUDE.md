@@ -24,7 +24,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 
 - Never commit `.env` (holds `OTD_CKAN_KEY`; template `.env.example`); the command loads it automatically.
 - Never commit anything under `data/`; never load a full IstDaten CSV (~660 MB) eagerly or into pandas. Use Polars lazy scans or DuckDB.
-- Tests use tiny hand-made fixtures in `tests/fixtures/`, never the real files, and never the network: `tests/conftest.py` makes every real request fail, and download tests give `download._client` an `httpx.MockTransport` fake server.
+- Tests use tiny hand-made fixtures in `tests/fixtures/`, never the real files, and never the network: `tests/conftest.py` makes every real request fail, and HTTP tests use its `server` fixture, an `httpx.MockTransport` fake server behind `http_client._client`.
 - Data questions (region filter, time zones, ID formats) are the user's decisions: record them in `NOTES.md` and ask, don't guess.
 - Raw files go to `data/raw/<dataset>/`, the compact train copies to `data/staged/trains/`, output to `data/processed/<dataset>/` (`trains`, `weather`). Rebuild the output from `data/staged/` rather than downloading again.
 - Tests run inside their own temporary folder (`tests/conftest.py`), so relative default paths never touch the real `data/`.
