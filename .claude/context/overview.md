@@ -36,7 +36,7 @@ Details are in each module's docstring; this table says where to look.
 ## Folder map
 
 - `src/swiss_train_delays/`: the package, see Modules above.
-- `tests/`: pytest tests, one file per module; `tests/fixtures/` holds tiny hand-made CSV samples; `tests/conftest.py` runs each test in a temporary folder, blocks the network and provides the fake HTTP `server` fixture.
+- `tests/`: pytest tests, one file per module; `tests/fixtures/` holds tiny hand-made CSV samples (guide: `tests/fixtures/README.md`); `tests/samples.py` the sample paths, days and small helpers; `tests/fakes.py` the fake train source and the data folders of a test; `tests/conftest.py` runs each test in a temporary folder, blocks the network and provides the fixtures `server` (fake HTTP), `train_source` and `dirs`.
 - `docs/`: what was found online and in the files, no references to the project code: data sources (`docs/data/`), their download APIs (`docs/api/`), one generic description per type of file (`docs/files/`). Index: `docs/README.md`.
 - `data/raw/<dataset>/`, `data/staged/trains/`, `data/processed/<dataset>/` (`trains`, `weather`): git-ignored data; the CLI command name is the subfolder name.
 - `notebooks/`: the user's local exploration notebooks, git-ignored (not part of the project).

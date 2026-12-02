@@ -2,6 +2,7 @@ import logging
 
 import httpx
 import pytest
+from samples import names
 
 from swiss_train_delays import http_client
 
@@ -29,7 +30,7 @@ def test_download_file_writes_via_part_file(server, tmp_path):
     server.files["https://x/day.csv"] = b"a;b\n1;2\n"
     out = http_client.download_file("https://x/day.csv", tmp_path / "raw" / "day.csv")
     assert out.read_bytes() == b"a;b\n1;2\n"
-    assert [p.name for p in out.parent.iterdir()] == ["day.csv"]  # no .part left
+    assert names(out.parent.iterdir()) == ["day.csv"]  # no .part left
 
 
 def test_disk_errors_are_not_retried(server, tmp_path):

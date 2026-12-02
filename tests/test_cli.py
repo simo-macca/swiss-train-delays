@@ -2,12 +2,12 @@ import shutil
 from pathlib import Path
 
 import pytest
+from samples import TRAINS_SAMPLE, WEATHER_SAMPLE, names
 from typer.testing import CliRunner, Result
 
 from swiss_train_delays import cli, pipeline
 from swiss_train_delays.common import exclusive_lock
 
-FIXTURES = Path(__file__).parent / "fixtures"
 runner = CliRunner()
 
 
@@ -22,8 +22,8 @@ def raw_dir(tmp_path):
     raw = tmp_path / "raw"
     (raw / "trains").mkdir(parents=True)
     (raw / "weather").mkdir()
-    shutil.copy(FIXTURES / "trains_sample.csv", raw / "trains" / "2026-11-24_istdaten.csv")
-    shutil.copy(FIXTURES / "weather_sample.csv", raw / "weather" / "ogd-smn_sma_h_recent.csv")
+    shutil.copy(TRAINS_SAMPLE, raw / "trains" / "2026-11-24_istdaten.csv")
+    shutil.copy(WEATHER_SAMPLE, raw / "weather" / "ogd-smn_sma_h_recent.csv")
     return raw
 
 
@@ -38,9 +38,7 @@ def test_all_writes_one_folder_per_dataset(raw_dir, tmp_path):
     ]
     assert "share_delayed" in result.output  # the train summary was printed
     # the train day was also kept as a compact staged copy (default data/staged, in tmp_path)
-    assert [p.name for p in (tmp_path / "data" / "staged" / "trains").iterdir()] == [
-        "2026-11-24.parquet"
-    ]
+    assert names((tmp_path / "data" / "staged" / "trains").iterdir()) == ["2026-11-24.parquet"]
 
 
 def test_trains_all_rebuilds_from_the_staged_layer_without_raw_files(raw_dir, tmp_path):
@@ -59,7 +57,7 @@ def test_one_dataset_one_file(raw_dir, tmp_path):
     out = tmp_path / "processed"
     result = run("weather", raw_dir / "weather" / "ogd-smn_sma_h_recent.csv", "--out-dir", out)
     assert result.exit_code == 0, result.output
-    assert [p.name for p in out.rglob("*.parquet")] == ["sma_h_recent.parquet"]
+    assert names(out.rglob("*.parquet")) == ["sma_h_recent.parquet"]
 
 
 @pytest.mark.parametrize(
