@@ -12,7 +12,7 @@
 (`--ingest each`; or `end`, `none`; see pipeline.py). The other commands only clean files that
 are already on disk: raw files in <raw-dir>/<dataset>/ and the staged train copies in
 <staged-dir>/trains/; the output goes to <out-dir>/<dataset>/. Each run prints a summary table
-per dataset. A local .env (see .env.example) is read first, e.g. for OTD_CKAN_KEY.
+per dataset. Settings such as OTD_CKAN_KEY come from the shell or a local .env (settings.py).
 """
 
 from collections.abc import Iterator
@@ -32,7 +32,6 @@ from swiss_train_delays.common import (
     STAGED_DIR,
     AlreadyRunning,
     exclusive_lock,
-    load_env_file,
     print_table,
 )
 
@@ -67,12 +66,6 @@ StagedDir = Annotated[
     Path, typer.Option(help="Compact copies of the train files; one subfolder per dataset.")
 ]
 OutDir = Annotated[Path, typer.Option(help="Output root; one subfolder per dataset.")]
-
-
-@app.callback()
-def _start() -> None:
-    """Runs before every subcommand (also before its --help)."""
-    load_env_file()  # e.g. OTD_CKAN_KEY from a local .env (see .env.example)
 
 
 def _fail(message: str) -> NoReturn:

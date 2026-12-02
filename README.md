@@ -63,7 +63,7 @@ Without a key everything works: the recent train days are found through the link
    cp .env.example .env
    ```
 
-5. Run the download as usual (e.g. `uv run swiss-train-delays download trains --from <yesterday>`); the key is read from `.env` automatically. `.env` is git-ignored and must never be committed; a variable already set in your shell wins over `.env`.
+5. Run the download as usual (e.g. `uv run swiss-train-delays download trains --from <yesterday>`); the key is read from `.env` automatically (with [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/); it never shows up in logs or error messages). `.env` is git-ignored and must never be committed; a variable already set in your shell wins over `.env`.
 
 Limits per key (from the provider): 50 requests per minute and 20,000 per day; a run makes one CKAN request.
 
@@ -137,7 +137,7 @@ data/staged/      compact copies of the train files, trains/ (git-ignored)
 data/processed/   Parquet output, trains/ and weather/ (git-ignored)
 docs/             data sources, APIs and file types
 notebooks/        local exploration notebooks (git-ignored)
-src/swiss_train_delays/  Python package: trains.py, weather.py, download.py, pipeline.py, common.py (shared helpers), cli.py (the command)
+src/swiss_train_delays/  Python package: trains.py, weather.py, download.py, pipeline.py, common.py (shared helpers), settings.py (API key from the shell or `.env`), cli.py (the command)
 tests/            pytest tests with tiny hand-made fixtures
 NOTES.md          decisions and why, open questions, questions and answers
 ROADMAP.md        next steps, their order and why
