@@ -14,9 +14,13 @@ staged copy; without ingest: its CSV or staged copy), unless `force` is set. A d
 copy but no output is cleaned again right away, without downloading (also in "end" mode). A day
 that is neither on the dataset page nor in the archive is reported as missing, and the run
 continues.
+
+Progress (each download) is logged at INFO, problems the run survives at WARNING; the command
+line sets up the logging (cli.py). The result is the returned Report.
 """
 
 import itertools
+import logging
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
@@ -26,6 +30,8 @@ from pathlib import Path
 import httpx
 
 from swiss_train_delays import download, trains, weather
+
+logger = logging.getLogger(__name__)
 
 INGEST_MODES = ("each", "end", "none")
 WORKERS = 4  # parallel downloads: fast, and still a light load on the servers
@@ -123,7 +129,7 @@ def fetch_trains(
 
     def got(day: date, csv: Path) -> None:
         report.downloaded.append(csv)
-        print(f"downloaded {csv}")
+        logger.info("downloaded %s", csv)
         ingester.add(csv, not keep_raw)
 
     # Days whose CSV is already in raw_dir only need the ingest
@@ -136,7 +142,7 @@ def fetch_trains(
         try:
             daily = download.list_daily_files()
         except NETWORK_ERRORS as e:  # the archive days can still be fetched
-            print(f"dataset page not available, trying the archive only: {e}")
+            logger.warning("dataset page not available, trying the archive only: %s", e)
 
     def fetch(day: date) -> Path | None:
         if day in daily:
@@ -158,11 +164,14 @@ def fetch_trains(
                 try:  # only the download is guarded; cleaning errors stop the run
                     csv = job.result()
                 except NETWORK_ERRORS as e:
-                    print(f"not available: {day}: {e}")
+                    logger.warning("not available: %s: %s", day, e)
                     report.missing.append(day.isoformat())
                     csv = None
                 else:
                     if csv is None:
+                        logger.warning(
+                            "not available: %s: not on the dataset page or in the archive", day
+                        )
                         report.missing.append(day.isoformat())
                     else:
                         got(day, csv)
@@ -204,7 +213,7 @@ def fetch_weather(
         parquet = out_dir / weather.output_name(csv)
         if download.download_if_changed(url, csv):
             report.downloaded.append(csv)
-            print(f"downloaded {csv}")
+            logger.info("downloaded %s", csv)
             ingester.add(csv)
         elif not parquet.exists() and ingest != "none":
             ingester.add(csv)  # unchanged on the server, but not cleaned yet

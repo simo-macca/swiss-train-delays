@@ -1,3 +1,4 @@
+import logging
 import shutil
 from datetime import date
 from pathlib import Path
@@ -55,7 +56,7 @@ def test_each_day_is_cleaned_right_after_download(fake_trains_source, tmp_path):
     assert not (raw / "2026-11-24_istdaten.csv").exists()  # deleted by default
 
 
-def test_done_days_are_skipped_and_unavailable_days_reported(fake_trains_source, tmp_path):
+def test_done_days_are_skipped_and_unavailable_days_reported(fake_trains_source, tmp_path, caplog):
     raw, out = tmp_path / "raw", tmp_path / "out"
     pipeline.fetch_trains(ARCHIVED, ARCHIVED, raw, out)
     fake_trains_source.clear()
@@ -63,6 +64,7 @@ def test_done_days_are_skipped_and_unavailable_days_reported(fake_trains_source,
     report = pipeline.fetch_trains(ARCHIVED, date(2026, 10, 16), raw, out)
     assert report.skipped == ["2026-10-15"]  # its Parquet exists
     assert report.missing == ["2026-10-16"]  # not in the (fake) archive
+    assert "not available: 2026-10-16: not on the dataset page or in the archive" in caplog.text
 
     report = pipeline.fetch_trains(NOT_ARCHIVED, NOT_ARCHIVED, raw, out)
     assert report.missing == ["2026-09-01"] and report.written == []
@@ -115,7 +117,10 @@ def test_weather_is_cleaned_when_changed_or_not_cleaned_yet(monkeypatch, tmp_pat
     assert [p.name for p in third.written] == ["sma_h_recent.parquet"]
 
 
-def test_failed_day_is_reported_and_the_run_continues(fake_trains_source, monkeypatch, tmp_path):
+def test_failed_day_is_reported_and_the_run_continues(
+    fake_trains_source, monkeypatch, tmp_path, caplog
+):
+    caplog.set_level(logging.INFO, logger="swiss_train_delays")  # as cli._setup_logging does
     other = date(2026, 11, 25)
     monkeypatch.setattr(
         download, "list_daily_files", lambda: {RECENT: "https://x/1", other: "https://x/2"}
@@ -131,15 +136,23 @@ def test_failed_day_is_reported_and_the_run_continues(fake_trains_source, monkey
     report = pipeline.fetch_trains(RECENT, other, tmp_path / "raw", tmp_path / "out")
     assert report.missing == ["2026-11-24"]
     assert [p.name for p in report.written] == ["2026-11-25.parquet"]
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings == ["not available: 2026-11-24: HTTP 403: signed URL expired"]
+    assert any(r.getMessage().startswith("downloaded ") for r in caplog.records)  # INFO
 
 
-def test_dataset_page_down_still_uses_the_archive(fake_trains_source, monkeypatch, tmp_path):
+def test_dataset_page_down_still_uses_the_archive(
+    fake_trains_source, monkeypatch, tmp_path, caplog
+):
+    caplog.set_level(logging.INFO, logger="swiss_train_delays")
+
     def page_down():
         raise httpx.ConnectError("connection refused")
 
     monkeypatch.setattr(download, "list_daily_files", page_down)
     report = pipeline.fetch_trains(ARCHIVED, ARCHIVED, tmp_path / "raw", tmp_path / "out")
     assert [p.name for p in report.written] == ["2026-10-15.parquet"]
+    assert "dataset page not available" in caplog.text
 
 
 def test_force_downloads_again_and_raw_is_deleted_with_end(fake_trains_source, tmp_path):

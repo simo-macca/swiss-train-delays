@@ -13,8 +13,12 @@
 are already on disk: raw files in <raw-dir>/<dataset>/ and the staged train copies in
 <staged-dir>/trains/; the output goes to <out-dir>/<dataset>/. Each run prints a summary table
 per dataset. Settings such as OTD_CKAN_KEY come from the shell or a local .env (settings.py).
+
+Output: the result (files written, summary tables, counts) goes to stdout; progress and
+warnings are logged to stderr with the time (see _setup_logging); errors stop with exit code 2.
 """
 
+import logging
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from datetime import date, datetime, timedelta
@@ -66,6 +70,23 @@ StagedDir = Annotated[
     Path, typer.Option(help="Compact copies of the train files; one subfolder per dataset.")
 ]
 OutDir = Annotated[Path, typer.Option(help="Output root; one subfolder per dataset.")]
+
+
+@app.callback()
+def _setup_logging() -> None:
+    """Runs before every subcommand (`<command> ...`, also `<command> --help`): log this
+    package's messages (INFO and up) to stderr.
+
+    Other libraries only show warnings: httpx logs every request at INFO, which for range
+    requests would be one line per 8 MB. basicConfig does nothing when logging already has
+    handlers (e.g. under pytest); the package level is set every time.
+    """
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="%(asctime)s %(levelname)s %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    logging.getLogger("swiss_train_delays").setLevel(logging.INFO)
 
 
 def _fail(message: str) -> NoReturn:

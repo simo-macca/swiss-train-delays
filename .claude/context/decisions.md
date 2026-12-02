@@ -2,6 +2,11 @@
 
 Newest first.
 
+## 2026-12-02: logging for progress and warnings (user)
+
+- `pipeline.py` logs instead of printing: each download at INFO, a day not available or the dataset page down at WARNING. `cli._setup_logging` (Typer callback) configures it: stderr, `HH:MM:SS LEVEL message`, this package at INFO, other libraries at WARNING (httpx logs every request at INFO, one line per 8 MB range request). Why: the Python logging guide uses print for a command's result and logging for events while it runs; levels can be filtered, lines get a time (runs take hours), the library no longer writes to the console itself, and tests can check messages with `caplog`.
+- Stays printed (stdout): the files written, the summary tables (`common.print_table`) and the final count line, i.e. the command's result. `cli._fail` keeps `typer.echo(err=True)`: a usage error before exit code 2, the CLI convention.
+
 ## 2026-12-02: pydantic-settings for .env (user)
 
 - `settings.Settings` (pydantic-settings) replaces the own `.env` parser `common.load_env_file` and the CLI callback that ran it. Reasons: the standard way instead of own parsing code, `SecretStr` keeps the key out of logs and tracebacks, and later settings get one typed place. pydantic was already installed through Typer; pydantic-settings adds python-dotenv. Shell variables still win over `.env`, also an empty one; an empty value means no key (a validator, not `env_ignore_empty`, which would let `.env` win over an empty shell variable). Alternatives considered: python-dotenv alone (~781 M downloads last month against ~525 M for pydantic-settings, but no typing or hidden secret), `uv run --env-file` (has to be passed on every run).
