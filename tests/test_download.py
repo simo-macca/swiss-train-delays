@@ -94,10 +94,10 @@ def test_list_daily_files_uses_ckan_only_with_a_key(server, monkeypatch):
     resources = [{"name": {"de": "2026-11-25_IstDaten.csv"}, "url": DAILY_URL}]
     server.files[download.CKAN_PACKAGE] = json.dumps({"result": {"resources": resources}}).encode()
 
-    monkeypatch.delenv(download.CKAN_KEY_ENV, raising=False)
+    monkeypatch.delenv("OTD_CKAN_KEY", raising=False)
     assert list(download.list_daily_files()) == [date(2026, 11, 24)]  # from the page
 
-    monkeypatch.setenv(download.CKAN_KEY_ENV, "secret")
+    monkeypatch.setenv("OTD_CKAN_KEY", "secret")
     assert list(download.list_daily_files()) == [date(2026, 11, 25)]  # from the API
     assert server.requests[-1].headers["Authorization"] == "Bearer secret"
     assert server.requests[-1].headers["User-Agent"] == download.USER_AGENT
@@ -107,7 +107,7 @@ def test_ckan_key_is_not_sent_to_another_host_on_redirect(server, monkeypatch):
     elsewhere = "https://elsewhere.example/package.json"
     server.redirects[download.CKAN_PACKAGE] = elsewhere
     server.files[elsewhere] = json.dumps({"result": {"resources": []}}).encode()
-    monkeypatch.setenv(download.CKAN_KEY_ENV, "secret")
+    monkeypatch.setenv("OTD_CKAN_KEY", "secret")
     download.list_daily_files()
     assert str(server.requests[-1].url) == elsewhere
     assert "Authorization" not in server.requests[-1].headers

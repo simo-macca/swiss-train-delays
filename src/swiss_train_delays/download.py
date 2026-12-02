@@ -3,8 +3,8 @@
 Sources (details in docs/api/):
 
 - Trains, recent days: the daily files linked on the ist-daten-v2 dataset page (about the last
-  50 days). Their URLs come from the CKAN API when OTD_CKAN_KEY is set, otherwise from the
-  links on the dataset page itself (no key needed).
+  50 days). Their URLs come from the CKAN API when OTD_CKAN_KEY is set (shell or .env, see
+  settings.py), otherwise from the links on the dataset page itself (no key needed).
 - Trains, older days: the monthly ZIP archive. The server accepts HTTP range requests, so a
   single day is read straight out of the ZIP (~50 MB) instead of downloading the whole month
   (~1.5 GB).
@@ -18,7 +18,6 @@ interrupted download never looks finished; disk errors raise LocalWriteError and
 """
 
 import io
-import os
 import re
 import threading
 import time
@@ -32,6 +31,8 @@ import httpx
 from bs4 import BeautifulSoup
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential_jitter
 
+from swiss_train_delays.settings import Settings
+
 USER_AGENT = "open-data-downloader/1.0"  # the docs require a User-Agent; any value works
 TIMEOUT_S = 120
 RETRIES = 4  # attempts per request
@@ -39,7 +40,6 @@ CHUNK = 8 * 2**20  # bytes per range request and per write
 
 DATASET_PAGE = "https://data.opentransportdata.swiss/dataset/ist-daten-v2"
 CKAN_PACKAGE = "https://api.opentransportdata.swiss/ckan-api/package_show?id=ist-daten-v2"
-CKAN_KEY_ENV = "OTD_CKAN_KEY"  # API key from https://api-manager.opentransportdata.swiss/
 ARCHIVE_ZIP = "https://archive.opentransportdata.swiss/istdaten/{y}/ist-daten-v2-{y}-{m:02d}.zip"
 STAC_ITEM = "https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-smn/items/{}"
 
@@ -261,9 +261,10 @@ def daily_files_from_ckan(package: dict) -> dict[date, str]:
 
 def list_daily_files() -> dict[date, str]:
     """The daily files currently on the dataset page: CKAN API with a key, else the page."""
-    key = os.environ.get(CKAN_KEY_ENV)
+    key = Settings().otd_ckan_key  # shell variable or .env
     if key:
-        package = fetch_json(CKAN_PACKAGE, {"Authorization": f"Bearer {key}"})
+        headers = {"Authorization": f"Bearer {key.get_secret_value()}"}
+        package = fetch_json(CKAN_PACKAGE, headers)
         return daily_files_from_ckan(package)
     return daily_files_from_page(fetch_text(DATASET_PAGE))
 

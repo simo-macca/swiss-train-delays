@@ -2,6 +2,15 @@
 
 Newest first.
 
+## 2026-12-02: logging for progress and warnings (user)
+
+- `pipeline.py` logs instead of printing: each download at INFO, a day not available or the dataset page down at WARNING. `cli._setup_logging` (Typer callback) configures it: stderr, `HH:MM:SS LEVEL message`, this package at INFO, other libraries at WARNING (httpx logs every request at INFO, one line per 8 MB range request). Why: the Python logging guide uses print for a command's result and logging for events while it runs; levels can be filtered, lines get a time (runs take hours), the library no longer writes to the console itself, and tests can check messages with `caplog`.
+- Stays printed (stdout): the files written, the summary tables (`common.print_table`) and the final count line, i.e. the command's result. `cli._fail` keeps `typer.echo(err=True)`: a usage error before exit code 2, the CLI convention.
+
+## 2026-12-02: pydantic-settings for .env (user)
+
+- `settings.Settings` (pydantic-settings) replaces the own `.env` parser `common.load_env_file` and the CLI callback that ran it. Reasons: the standard way instead of own parsing code, `SecretStr` keeps the key out of logs and tracebacks, and later settings get one typed place. pydantic was already installed through Typer; pydantic-settings adds python-dotenv. Shell variables still win over `.env`, also an empty one; an empty value means no key (a validator, not `env_ignore_empty`, which would let `.env` win over an empty shell variable). Alternatives considered: python-dotenv alone (~781 M downloads last month against ~525 M for pydantic-settings, but no typing or hidden secret), `uv run --env-file` (has to be passed on every run).
+
 ## 2026-12-01: deterministic row order
 
 - `trains.clean` sorts by operating day, journey, scheduled time, then `dep_scheduled`, `stop_id`, `bpuic_raw`, all with nulls last (so rows without a scheduled time, in clock-change hours, end their journey), and the same input always gives the same Parquet file.
@@ -21,7 +30,7 @@ Newest first.
 
 ## 2026-12-01: .env for the API key (user)
 
-- `common.load_env_file` reads a local `.env` (git-ignored) at the start of every command; shell variables win. `.env.example` documents `OTD_CKAN_KEY`. No python-dotenv dependency: a few lines suffice for `KEY=value`.
+- A local `.env` (git-ignored) holds the key; shell variables win. `.env.example` documents `OTD_CKAN_KEY`. First read by an own parser (`common.load_env_file`), replaced on 2026-12-02 by pydantic-settings (see above).
 
 ## 2026-12-01: HTTP libraries and parallel downloads (user)
 
