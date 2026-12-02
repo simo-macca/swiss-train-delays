@@ -2,12 +2,13 @@
 
 Sources (details in docs/api/):
 
-- Trains, recent days: the daily files linked on the ist-daten-v2 dataset page (about the last
-  50 days). Their URLs come from the CKAN API when OTD_CKAN_KEY is set (shell or .env, see
-  settings.py), otherwise from the links on the dataset page itself (no key needed).
-- Trains, older days: the monthly ZIP archive. The server accepts HTTP range requests, so a
-  single day is read straight out of the ZIP (~50 MB) instead of downloading the whole month
-  (~1.5 GB).
+- Trains, archived days (first choice): the monthly ZIP archive. The server accepts HTTP range
+  requests, so a single day is read straight out of the ZIP (~50 MB) instead of downloading the
+  whole month (~1.5 GB).
+- Trains, days not archived yet: the daily files linked on the ist-daten-v2 dataset page (about
+  the last 50 days, the whole ~660 MB CSV each). Their URLs come from the CKAN API when
+  OTD_CKAN_KEY is set (shell or .env, see settings.py), otherwise from the links on the dataset
+  page itself (no key needed).
 - Weather: the STAC API of data.geo.admin.ch lists the files of a station; a file is only
   downloaded again when its ETag changed.
 
@@ -54,6 +55,10 @@ HISTORICAL_DECADE = re.compile(r"_h_historical_(\d{4})-(\d{4})\.csv$")
 
 class DownloadError(Exception):
     """A file could not be downloaded (not available, or the server kept failing)."""
+
+
+class NotArchived(DownloadError):
+    """The month's archive ZIP doesn't exist (yet): HTTP 404 on the archive server."""
 
 
 class LocalWriteError(Exception):
@@ -282,14 +287,17 @@ def archive_day(day: date, out_dir: Path) -> Path | None:
     """Read one day out of its month's archive ZIP into `<out_dir>/<day>_istdaten.csv`.
 
     Only the ZIP's directory and that day's part are downloaded (range requests). Returns None
-    when the day isn't in the ZIP; raises DownloadError when the month isn't archived (yet) or
-    the ZIP is damaged. Safe to run for several days at once (one ZIP handle per call).
+    when the day isn't in the ZIP; raises NotArchived when the month isn't archived (yet) and
+    DownloadError when the ZIP is damaged or can't be read. Safe to run for several days at once
+    (one ZIP handle per call).
     """
     url = archive_url(day.year, day.month)
     try:
         remote = io.BufferedReader(RangeReader.open(url), buffer_size=CHUNK)
         archive = zipfile.ZipFile(remote)
     except httpx.HTTPStatusError as e:
+        if e.response.status_code == 404:
+            raise NotArchived(f"{url}: HTTP 404") from e
         raise DownloadError(f"{url}: HTTP {e.response.status_code}") from e
     except (httpx.HTTPError, zipfile.BadZipFile, EOFError, ValueError) as e:
         raise DownloadError(f"{url}: {e}") from e

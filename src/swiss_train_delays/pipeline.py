@@ -12,8 +12,9 @@ With `staged_dir`, every train CSV is first kept as a compact staged copy (train
 cleaned from it. A train day is skipped when its output exists (and, with `staged_dir`, its
 staged copy; without ingest: its CSV or staged copy), unless `force` is set. A day with a staged
 copy but no output is cleaned again right away, without downloading (also in "end" mode). A day
-that is neither on the dataset page nor in the archive is reported as missing, and the run
-continues.
+that is neither in the archive nor on the dataset page is reported as missing, and the run
+continues. The archive is tried first: one day out of the monthly ZIP is ~50 MB and ~2 s, a daily
+file from the dataset page the whole ~660 MB CSV.
 
 Progress (each download) is logged at INFO, problems the run survives at WARNING; the command
 line sets up the logging (cli.py). The result is the returned Report.
@@ -89,8 +90,8 @@ def fetch_trains(
     staged_dir: Path | None = None,
     workers: int = WORKERS,
 ) -> Report:
-    """Download the train days start..end (recent days from the dataset page, older ones from
-    the monthly archive) into raw_dir and clean them into out_dir.
+    """Download the train days start..end (from the monthly archive when it has them, else from
+    the dataset page) into raw_dir and clean them into out_dir.
 
     Up to `workers` days are downloaded at the same time; each finished download is cleaned in
     this thread, one day at a time, so memory use stays that of one day and at most `workers` + 1
@@ -141,13 +142,31 @@ def fetch_trains(
     if todo:
         try:
             daily = download.list_daily_files()
-        except NETWORK_ERRORS as e:  # the archive days can still be fetched
+        except NETWORK_ERRORS as e:  # the archived days can still be fetched
             logger.warning("dataset page not available, trying the archive only: %s", e)
 
+    # Months whose archive ZIP doesn't exist yet: asked once per month, then straight to the
+    # dataset page (days downloaded at the same time may each ask once; harmless).
+    not_archived: set[tuple[int, int]] = set()
+
     def fetch(day: date) -> Path | None:
+        """The archive first (~50 MB per day), else the dataset page (~660 MB); None: neither."""
+        month = (day.year, day.month)
+        if month not in not_archived:
+            try:
+                csv = download.archive_day(day, raw_dir)
+            except download.NotArchived:
+                not_archived.add(month)
+            except NETWORK_ERRORS as e:
+                if download.stop_downloads.is_set() or day not in daily:
+                    raise  # stopping (Ctrl-C, an error), or no other source
+                logger.warning("archive not readable for %s, using the dataset page: %s", day, e)
+            else:
+                if csv is not None:
+                    return csv
         if day in daily:
             return download.download_day(daily[day], raw_dir, day)
-        return download.archive_day(day, raw_dir)  # None: not in the archive
+        return None
 
     # Sliding window: at most `workers` downloads in flight, so raw CSVs can't pile up while the
     # main thread cleans; a new day starts only when an earlier one has been handled.

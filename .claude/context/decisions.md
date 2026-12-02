@@ -2,6 +2,11 @@
 
 Newest first.
 
+## 2026-12-02: archive first for train days (user)
+
+- `pipeline.fetch_trains` reads a day out of the monthly archive when the month is archived and uses the dataset page only otherwise (also when the archive can't be read). Before, every day still listed on the dataset page (the last ~50) was downloaded from there as the whole CSV, also when the archive already had it. Measured on 2026-12-02: an archive day ~2.2 s and ~50 MB, a page day ~15 s and ~660 MB; 4 November days took 62 s from the page and 8.5 s from the archive, with identical output. `download.NotArchived` (HTTP 404) marks a month without ZIP, which is then asked only once per run.
+- `tests/conftest.py` blocks the network in every test (`no_network`: the shared client's transport raises). One pipeline test had reached the real archive server once the November archive existed.
+
 ## 2026-12-02: logging for progress and warnings (user)
 
 - `pipeline.py` logs instead of printing: each download at INFO, a day not available or the dataset page down at WARNING. `cli._setup_logging` (Typer callback) configures it: stderr, `HH:MM:SS LEVEL message`, this package at INFO, other libraries at WARNING (httpx logs every request at INFO, one line per 8 MB range request). Why: the Python logging guide uses print for a command's result and logging for events while it runs; levels can be filtered, lines get a time (runs take hours), the library no longer writes to the console itself, and tests can check messages with `caplog`.
@@ -50,7 +55,7 @@ Newest first.
 ## 2026-11-30: download pipeline (ROADMAP step 3)
 
 - `download.py` (network) and `pipeline.py` (download + ingest) are separate from the dataset modules; standard library only (urllib), no new dependency (replaced by httpx, tenacity and beautifulsoup4 on 2026-12-01).
-- Train days: dataset page (no key) or CKAN API when `OTD_CKAN_KEY` is set; older days read out of the monthly archive ZIP with HTTP range requests (the archive server supports them), one day (~50 MB) at a time instead of the whole month (~1.5 GB).
+- Train days: dataset page (no key) or CKAN API when `OTD_CKAN_KEY` is set; older days read out of the monthly archive ZIP with HTTP range requests (the archive server supports them), one day (~50 MB) at a time instead of the whole month (~1.5 GB) (replaced on 2026-12-02: archive first, see above).
 - Default `--ingest each`: clean each file right after its download; `--delete-raw` was opt-in at first (raw files kept unless asked), replaced on 2026-12-01 by deleting by default with `--keep-raw` to opt out.
 - Weather: STAC asset list, `recent` plus the history decades covering `--from`; ETag kept in `<file>.etag` for conditional downloads.
 - User-Agent is a generic `open-data-downloader/1.0` (no personal or project details sent).
