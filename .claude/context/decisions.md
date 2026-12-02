@@ -2,6 +2,14 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-02: debug messages with --verbose (user)
+
+[Why](../../NOTES.md#2026-12-02-debug-messages-with---verbose).
+
+- `cli._setup_logging` takes `-v/--verbose` (a callback option, so it goes before the command): the `swiss_train_delays` logger (`cli.PACKAGE_LOGGER`) at DEBUG instead of INFO, and each line names its module. Other libraries stay at WARNING (httpx would log every range request).
+- DEBUG messages: `pipeline` (days already done and to do, cleaning again from staged, raw CSV already there, the dataset page's day range, a month not archived yet (once per month, more often when days of that month download in parallel), the source of each day, a day not in its archive, cleaning time per file, raw file deleted, the station's files, unchanged weather files), `download` (listing via CKAN or the page, never the key; size of a day in the ZIP; unchanged by ETag), `common` (run lock held).
+- Tests: the `debug_logs` fixture and `samples.debug_messages`; the autouse `package_log_level` fixture resets the package logger after each test (`-v` and `debug_logs` change it).
+
 ## 2026-12-02: Python 3.14 (user)
 
 [Why](../../NOTES.md#2026-12-02-python-314).

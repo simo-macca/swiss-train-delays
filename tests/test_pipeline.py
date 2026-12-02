@@ -11,6 +11,7 @@ from samples import (
     NOT_ARCHIVED,
     RECENT,
     WEATHER_SAMPLE,
+    debug_messages,
     names,
     warning_messages,
     write_train_day,
@@ -190,6 +191,26 @@ class TestFetchTrains:
         (dirs.out / "2026-11-24.parquet").unlink()
         fetch_trains(RECENT, RECENT, dirs, staged_dir=dirs.staged)
         assert not (dirs.raw / "2026-11-24_istdaten.csv").exists()
+
+    def test_debug_log_explains_each_decision(self, train_source, dirs, debug_logs):
+        november = NOVEMBER[:2]
+        train_source.on_page = set(november)
+        fetch_trains(ARCHIVED, ARCHIVED, dirs, keep_raw=True)  # done before
+        debug_logs.clear()
+
+        fetch_trains(ARCHIVED, november[-1], dirs, workers=1)
+
+        messages = debug_messages(debug_logs)
+        assert messages[0] == (
+            "trains 2026-10-15 to 2026-11-02: 19 days, 1 already done, 18 to do "
+            "(ingest each, force False)"
+        )
+        assert "dataset page: 2 daily files, 2026-11-01 to 2026-11-02" in messages
+        assert "2026-10-16: not in its month's archive" in messages
+        assert messages.count("2026-11 isn't archived yet: its days come from the page") == 1
+        assert "2026-11-01: downloading the whole file from the dataset page" in messages
+        assert any(m.startswith("cleaned 2026-11-01_istdaten.csv -> ") for m in messages)
+        assert any(m.startswith("deleted the raw file ") for m in messages)
 
     def test_exactly_workers_downloads_run_at_the_same_time(self, train_source, dirs):
         days = NOVEMBER[:10]

@@ -120,6 +120,7 @@ def exclusive_lock(lock_path: Path) -> Iterator[None]:
     with open(lock_path, "w") as f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            logger.debug("holding the run lock %s", lock_path)
         except BlockingIOError as e:
             raise AlreadyRunning(
                 f"another run is already working on {lock_path.parent} "

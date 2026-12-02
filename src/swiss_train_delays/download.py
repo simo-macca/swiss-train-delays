@@ -16,6 +16,7 @@ The HTTP itself (shared client, retries, `.part` files, range reads) is in http_
 """
 
 import io
+import logging
 import re
 import zipfile
 from datetime import date
@@ -37,6 +38,8 @@ from swiss_train_delays.http_client import (
     save_chunks,
 )
 from swiss_train_delays.settings import Settings
+
+logger = logging.getLogger(__name__)
 
 DATASET_PAGE = "https://data.opentransportdata.swiss/dataset/ist-daten-v2"
 CKAN_PACKAGE = "https://api.opentransportdata.swiss/ckan-api/package_show?id=ist-daten-v2"
@@ -101,9 +104,11 @@ def list_daily_files() -> dict[date, str]:
     """The daily files currently on the dataset page: CKAN API with a key, else the page."""
     key = Settings().otd_ckan_key  # shell variable or .env
     if key:
+        logger.debug("listing the daily files with the CKAN API (OTD_CKAN_KEY is set)")
         headers = {"Authorization": f"Bearer {key.get_secret_value()}"}
         package = fetch_json(CKAN_PACKAGE, headers)
         return daily_files_from_ckan(package)
+    logger.debug("listing the daily files from the dataset page (no OTD_CKAN_KEY)")
     return daily_files_from_page(fetch_text(DATASET_PAGE))
 
 
@@ -139,6 +144,12 @@ def archive_day(day: date, out_dir: Path) -> Path | None:
         info = members.get(train_file_name(day))  # names are e.g. 2026-10-01_IstDaten.csv
         if info is None:
             return None
+        logger.debug(
+            "%s: %.1f MB in the ZIP, %.1f MB unpacked",
+            info.filename,
+            info.compress_size / 1e6,
+            info.file_size / 1e6,
+        )
         try:
             with archive.open(info) as member:
                 chunks = iter(lambda: member.read(CHUNK), b"")
@@ -183,6 +194,7 @@ def download_if_changed(url: str, out_path: Path) -> bool:
         headers["If-None-Match"] = etag_path.read_text().strip()
     with client().stream("GET", url, headers=headers) as response:
         if response.status_code == 304:  # not modified
+            logger.debug("%s: unchanged on the server (same ETag)", out_path.name)
             return False
         response.raise_for_status()
         save_chunks(response.iter_bytes(CHUNK), out_path)
