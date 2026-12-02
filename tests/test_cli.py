@@ -2,6 +2,7 @@ import logging
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -93,8 +94,8 @@ def test_one_dataset_one_file(raw_dir, tmp_path):
         ["trains"],  # neither a CSV nor --all
         ["trains", "x.csv", "--all"],  # both
         ["trains", "x.csv", "--raw-dir", "elsewhere"],  # --raw-dir without --all
-        ["download", "trains"],  # --from missing
         ["download", "trains", "--from", "2026-11-02", "--to", "2026-11-01"],  # --to before --from
+        ["download", "trains", "--to", "2025-07-12"],  # before the default --from, 2025-07-13
         ["download", "trains", "--from", "2026-11-01", "--workers", "0"],
         ["download", "trains", "--from", "01.11.2026"],  # wrong date format
         ["download", "buses", "--from", "2026-11-01"],  # unknown dataset
@@ -141,6 +142,20 @@ def test_download_trains_passes_the_options_to_the_pipeline(fake_pipeline, tmp_p
         "staged_dir": cli.STAGED_DIR / "trains", "workers": 2,
     }  # fmt: skip
     assert "trains: 0 downloaded" in result.output
+
+
+def test_to_before_the_default_from_names_both_days():
+    result = run("download", "trains", "--to", "2025-07-12")
+    assert result.exit_code == 2
+    assert "--to (2025-07-12) is before --from (2025-07-13)" in result.output
+
+
+def test_download_without_from_starts_at_the_first_v2_day(fake_pipeline):
+    result = run("download", "all", "--to", "2026-11-24")
+    assert result.exit_code == 0, result.output
+    [(_, trains_args, _), (_, weather_args, _)] = fake_pipeline.calls
+    assert trains_args[:2] == (date(2025, 7, 13), date(2026, 11, 24))  # first and last day
+    assert weather_args[1] == 2025  # weather: from the year of that day
 
 
 def test_download_weather_passes_station_year_and_options(fake_pipeline):

@@ -44,6 +44,8 @@ logger = logging.getLogger(__name__)
 DATASET_PAGE = "https://data.opentransportdata.swiss/dataset/ist-daten-v2"
 CKAN_PACKAGE = "https://api.opentransportdata.swiss/ckan-api/package_show?id=ist-daten-v2"
 ARCHIVE_ZIP = "https://archive.opentransportdata.swiss/istdaten/{y}/ist-daten-v2-{y}-{m:02d}.zip"
+# The first day of IstDaten v2 (in ist-daten-v2-2025-07.zip); earlier days exist only as v1
+FIRST_V2_DAY = date(2025, 7, 13)
 STAC_ITEM = "https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-smn/items/{}"
 
 # Download link of a daily file on the dataset page, e.g. .../download/2026-11-24_istdaten.csv

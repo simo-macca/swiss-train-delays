@@ -2,7 +2,7 @@
 
     uv run swiss-train-delays download trains --from 2026-10-01 --to 2026-10-31
     uv run swiss-train-delays download weather --from 2025-07-01
-    uv run swiss-train-delays download all --from 2025-07-01
+    uv run swiss-train-delays download all          (from 2025-07-13, the first v2 day)
     uv run swiss-train-delays trains data/raw/trains/2026-11-24_istdaten.csv
     uv run swiss-train-delays trains --all
     uv run swiss-train-delays weather --all
@@ -21,7 +21,7 @@ warnings are logged to stderr with the time (see _setup_logging); errors stop wi
 import logging
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, NoReturn
@@ -38,6 +38,7 @@ from swiss_train_delays.common import (
     exclusive_lock,
     print_table,
 )
+from swiss_train_delays.download import FIRST_V2_DAY
 
 PACKAGE_LOGGER = "swiss_train_delays"  # parent of every module logger of the package
 LOCK_FILE = ".run.lock"  # in --raw-dir: one run at a time (download or clean) per data folder
@@ -61,6 +62,7 @@ class IngestMode(StrEnum):
 
 
 DEFAULT_INGEST = IngestMode.each
+DEFAULT_FROM = datetime.combine(FIRST_V2_DAY, time())  # download --from: the whole v2 history
 
 
 app = typer.Typer(
@@ -187,8 +189,14 @@ def download(
     dataset: Annotated[Dataset, typer.Argument(help="What to download.")],
     start: Annotated[
         datetime,
-        typer.Option("--from", formats=["%Y-%m-%d"], metavar="YYYY-MM-DD", help="First day."),
-    ],
+        typer.Option(
+            "--from",
+            formats=["%Y-%m-%d"],
+            metavar="YYYY-MM-DD",
+            help=f"First day (default: {FIRST_V2_DAY}, the first IstDaten v2 day: all history).",
+            show_default=False,
+        ),
+    ] = DEFAULT_FROM,
     end: Annotated[
         datetime | None,
         typer.Option(
@@ -220,7 +228,7 @@ def download(
     first = start.date()
     last = end.date() if end else date.today() - timedelta(days=1)
     if last < first:
-        _fail("--to is before --from")
+        _fail(f"--to ({last}) is before --from ({first})")
     with _one_run_at_a_time(raw_dir):
         for name in DATASETS if dataset == "all" else [dataset.value]:
             if name == "trains":
