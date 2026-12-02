@@ -13,7 +13,7 @@ uv sync
 ```
 
 ```bash
-uv run swiss-train-delays download all --from 2025-07-01
+uv run swiss-train-delays download all
 ```
 
 The first command installs the dependencies and the `swiss-train-delays` command; the second downloads the whole history and cleans it into Parquet (19-29 min for the full history on 2026-12-01, mostly download time; faster since days are read from the archive first). Running it again only fetches what is still missing.
@@ -47,7 +47,7 @@ flowchart LR
 | Dataset | Source | Downloaded by |
 | --- | --- | --- |
 | Actual data v2 ("Ist-Daten"): scheduled and actual times of every stop of every public transport journey in Switzerland, one CSV per day | [opentransportdata.swiss dataset](https://data.opentransportdata.swiss/dataset/ist-daten-v2), [cookbook](https://opentransportdata.swiss/en/cookbook/actual-data/) | `download trains`: every day since 13.07.2025 (the first v2 day) |
-| MeteoSwiss SwissMetNet automatic weather stations, hourly values, station SMA (Zürich / Fluntern) | [MeteoSwiss open data docs](https://opendatadocs.meteoswiss.ch/a-data-groundbased/a1-automatic-weather-stations), [parameter list](https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_parameters.csv) | `download weather`: the current year and the history decades covering `--from` (since 2020 for `--from 2025-07-01`) |
+| MeteoSwiss SwissMetNet automatic weather stations, hourly values, station SMA (Zürich / Fluntern) | [MeteoSwiss open data docs](https://opendatadocs.meteoswiss.ch/a-data-groundbased/a1-automatic-weather-stations), [parameter list](https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_parameters.csv) | `download weather`: the current year and the history decades covering `--from` (since 2020 by default) |
 
 Details on both datasets, their download APIs and the structure of their files: [`docs/`](docs/README.md).
 
@@ -61,13 +61,13 @@ Everything runs through one command, `swiss-train-delays` (`uv run python -m swi
 uv run swiss-train-delays download trains --from 2026-10-01 --to 2026-10-31
 ```
 
-- **Trains:** every day from `--from` to `--to` (default: yesterday). A day of an archived month is read out of the monthly ZIP (~50 MB, ~2 s); a day of a month not archived yet comes from the dataset page as the whole CSV (~660 MB, ~15 s).
+- **Trains:** every day from `--from` (default: 2025-07-13, the first IstDaten v2 day, so the whole history) to `--to` (default: yesterday). A day of an archived month is read out of the monthly ZIP (~50 MB, ~2 s); a day of a month not archived yet comes from the dataset page as the whole CSV (~660 MB, ~15 s).
 - **Weather:** the hourly files of `--station` covering `--from` until now. A file is only downloaded again when it changed on the server (its ETag is kept next to it as `.etag`).
 - **Skipped and missing days:** days whose Parquet already exists are skipped. Days that aren't published (yet) or fail after 4 attempts are listed as not available, with a warning, and the run goes on; running the same command again fetches only what is still missing.
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `--from` / `--to` | `--to`: yesterday | first and last day (`YYYY-MM-DD`); weather always goes up to now |
+| `--from` / `--to` | `--from`: 2025-07-13 (first v2 day); `--to`: yesterday | first and last day (`YYYY-MM-DD`); weather always goes up to now |
 | `--ingest` | `each` | `each`: clean each file right after its download; `end`: download everything, then clean; `none`: only download |
 | `--keep-raw` | off | keep the train CSVs; by default each is deleted once its Parquet exists, so at most `--workers` + 1 raw days are on disk (with `--ingest none` they are always kept) |
 | `--force` | off | download again what already exists |

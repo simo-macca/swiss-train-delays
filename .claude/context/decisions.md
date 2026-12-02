@@ -2,6 +2,13 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-03: --from defaults to the first v2 day (user)
+
+[Why](../../NOTES.md#2026-12-03---from-defaults-to-the-first-v2-day).
+
+- `download.FIRST_V2_DAY = date(2025, 7, 13)` (the first day of IstDaten v2, a fact of the source, so next to the archive URLs); `cli.DEFAULT_FROM` is it as a datetime (module level: ruff B008, and the command function `download` hides the module name inside `cli.py`, so the constant is imported by name). The date is in the help text with `show_default=False`, because Typer would print a custom default in parentheses or with `00:00:00`.
+- Weather without `--from` starts at 2025, so the history decade 2020-2029 is fetched.
+
 ## 2026-12-02: debug messages with --verbose (user)
 
 [Why](../../NOTES.md#2026-12-02-debug-messages-with---verbose).
