@@ -24,7 +24,6 @@ from contextlib import ExitStack, contextmanager
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
-from types import ModuleType
 from typing import Annotated, NoReturn
 
 import typer
@@ -35,16 +34,15 @@ from swiss_train_delays.common import (
     RAW_DIR,
     STAGED_DIR,
     AlreadyRunning,
+    DatasetModule,
     exclusive_lock,
     print_table,
 )
 
 LOCK_FILE = ".run.lock"  # in --raw-dir: one run at a time (download or clean) per data folder
 
-# Each dataset module has FILE_PATTERN, ingest(path, out_dir, staged_dir),
-# ingest_all(raw_dir, out_dir, staged_dir) and summary(paths); the command name is also the name
-# of its raw, staged and output subfolders.
-DATASETS: dict[str, ModuleType] = {"trains": trains, "weather": weather}
+# The command name is also the name of the dataset's raw, staged and output subfolders
+DATASETS: dict[str, DatasetModule] = {"trains": trains, "weather": weather}
 
 
 # Choices for the command line, built from their source so they can't drift apart

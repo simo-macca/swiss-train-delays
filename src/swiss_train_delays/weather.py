@@ -1,7 +1,7 @@
 """Clean hourly MeteoSwiss station CSVs and write them as Parquet.
 
 Output: data/processed/weather/<station>_h_<period>.parquet (e.g. sma_h_recent.parquet).
-Run it through the command line in `swiss_train_delays.cli` (`... swiss_train_delays weather`).
+Run it through the command line: `swiss-train-delays weather` (see `swiss_train_delays.cli`).
 
 Steps (the files are small, ~1 MB per station and year, so they are read in one go):
 
@@ -73,6 +73,17 @@ PARAMETERS: dict[str, tuple[str, type[pl.DataType]]] = {
 EXPECTED_HEADER = ["station_abbr", "reference_timestamp", *PARAMETERS]
 
 
+def is_hourly_csv(name: str) -> bool:
+    """An hourly station file; not daily (`_d_`) or 10-minute (`_t_`) files, not train data."""
+    return bool(HOURLY_FILE.match(name))
+
+
+def output_name(csv_path: Path) -> str:
+    """`ogd-smn_sma_h_recent.csv` -> `sma_h_recent.parquet`; other names keep their stem."""
+    stem = csv_path.stem.removeprefix(FILE_PREFIX)
+    return f"{stem}.parquet"
+
+
 def read_weather(path: str | Path) -> pl.DataFrame:
     """Read one hourly station CSV with every column as a string; fail on an unexpected header."""
     raw = pl.read_csv(path, separator=";", encoding="windows-1252", infer_schema=False)
@@ -105,27 +116,16 @@ def clean(raw: pl.DataFrame) -> pl.DataFrame:
     return df
 
 
-def output_name(csv_path: Path) -> str:
-    """`ogd-smn_sma_h_recent.csv` -> `sma_h_recent.parquet`; other names keep their stem."""
-    stem = csv_path.stem.removeprefix(FILE_PREFIX)
-    return f"{stem}.parquet"
-
-
 def ingest(
     csv_path: str | Path, out_dir: str | Path = OUT_DIR, staged_dir: str | Path | None = None
 ) -> Path:
     """Clean one hourly station CSV and write it as `<station>_h_<period>.parquet` into out_dir.
 
     `staged_dir` is accepted for the same interface as `trains` and ignored: the weather files
-    are small (a few MB) and kept as they are.
+    are small (~1 MB per station and year) and kept as they are.
     """
     csv_path = Path(csv_path)
     return write_parquet(clean(read_weather(csv_path)), Path(out_dir) / output_name(csv_path))
-
-
-def is_hourly_csv(name: str) -> bool:
-    """An hourly station file; not daily (`_d_`) or 10-minute (`_t_`) files, not train data."""
-    return bool(HOURLY_FILE.match(name))
 
 
 def ingest_all(

@@ -5,12 +5,36 @@ import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Protocol
 
 import polars as pl
 
 RAW_DIR = Path("data/raw")  # downloaded source files, one subfolder per dataset
 STAGED_DIR = Path("data/staged")  # compact copies of the raw files (trains only), per dataset
 PROCESSED_DIR = Path("data/processed")  # Parquet output, one subfolder per dataset
+
+
+class DatasetModule(Protocol):
+    """What the command line needs from a dataset module (`trains`, `weather`).
+
+    The module name is also the name of its subfolders in data/raw, data/staged and
+    data/processed. A dataset without a staged layer accepts `staged_dir` and ignores it.
+    """
+
+    @property
+    def FILE_PATTERN(self) -> str:  # a module constant: raw file names, shown in messages
+        ...
+
+    # Positional-only (`/`): the modules name their first parameter differently (path, csv_path)
+    def ingest(
+        self, path: str | Path, out_dir: str | Path, staged_dir: str | Path | None = None, /
+    ) -> Path: ...
+
+    def ingest_all(
+        self, raw_dir: str | Path, out_dir: str | Path, staged_dir: str | Path | None = None, /
+    ) -> list[Path]: ...
+
+    def summary(self, parquet_paths: list[Path], /) -> pl.DataFrame: ...
 
 
 def find_files(raw_dir: str | Path, matches: Callable[[str], bool], what: str) -> list[Path]:

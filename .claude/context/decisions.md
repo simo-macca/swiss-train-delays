@@ -9,6 +9,9 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 - `http_client.py` split out of `download.py`: the shared client, `retrying` (with `before_sleep_log` at WARNING), `fetch_*`, `save_chunks`, `download_file`, `RangeReader`, `DownloadError`, `LocalWriteError`, `stop_downloads`. Named `http_client` so it can't be mistaken for the standard library's `http`. Its tests are in `tests/test_http_client.py`; the fake server and the `server` fixture moved to `tests/conftest.py`.
 - `pipeline.fetch_trains` split into `_train_day_done`, `_clean_from_staged`, `_ingest_raw_already_there`, `_day_fetcher`, `_download_days`; `fetch_trains` / `fetch_weather` options keyword-only; `cli._print_report` prints a report.
 - `Report.missing` holds only names: days (`2026-11-24`) or weather files (`ogd-smn_<station>_h_*.csv` when a station has none, with a warning).
+- `trains.py` and `weather.py`: helpers before the code that uses them; `trains.OUTPUT_COLUMNS` (from `KEY_COLUMNS`, `COLUMNS`, `LABEL_COLUMNS`, `FLAG_COLUMNS`) is the one output column list (checked: 2025-10-26 and 2026-11-24 rebuild identically); decision dates removed from code comments; British spelling.
+- `common.DatasetModule` (`typing.Protocol`, parameters positional-only because `trains` and `weather` name the first one differently) types `cli.DATASETS`; pyright accepts it. pyright still reports 3 older errors in `cli.py`: the `StrEnum` built from a dict (`Dataset`, `IngestMode`) isn't understood as a type.
+- Types: `_Ingester(report: Report)`, `http_client.fetch_json -> dict[str, Any]`, a typed callable in `save_chunks`.
 - Fixed: with `--ingest end` the files cleaned at the end were added after `report.written` was sorted.
 
 ## 2026-12-02: archive first for train days (user)
