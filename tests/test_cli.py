@@ -79,6 +79,11 @@ def test_bad_arguments_exit_with_code_2(args):
     assert run(*args).exit_code == 2
 
 
+def test_choices_match_their_source():
+    assert [d.value for d in cli.Dataset] == [*cli.DATASETS, "all"]
+    assert [m.value for m in cli.IngestMode] == list(pipeline.INGEST_MODES)
+
+
 def test_no_arguments_shows_the_help():
     result = run()
     assert result.exit_code == 2

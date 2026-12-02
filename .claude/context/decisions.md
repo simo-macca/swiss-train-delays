@@ -10,7 +10,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 - `pipeline.fetch_trains` split into `_train_day_done`, `_clean_from_staged`, `_ingest_raw_already_there`, `_day_fetcher`, `_download_days`; `fetch_trains` / `fetch_weather` options keyword-only; `cli._print_report` prints a report.
 - `Report.missing` holds only names: days (`2026-11-24`) or weather files (`ogd-smn_<station>_h_*.csv` when a station has none, with a warning).
 - `trains.py` and `weather.py`: helpers before the code that uses them; `trains.OUTPUT_COLUMNS` (from `KEY_COLUMNS`, `COLUMNS`, `LABEL_COLUMNS`, `FLAG_COLUMNS`) is the one output column list (checked: 2025-10-26 and 2026-11-24 rebuild identically); decision dates removed from code comments; British spelling.
-- `common.DatasetModule` (`typing.Protocol`, parameters positional-only because `trains` and `weather` name the first one differently) types `cli.DATASETS`; pyright accepts it. pyright still reports 3 older errors in `cli.py`: the `StrEnum` built from a dict (`Dataset`, `IngestMode`) isn't understood as a type.
+- `common.DatasetModule` (`typing.Protocol`, parameters positional-only because `trains` and `weather` name the first one differently) types `cli.DATASETS`; pyright accepts it. `cli.Dataset` and `cli.IngestMode` are written out as `StrEnum` classes (built from a dict before, which pyright couldn't use as a type); `tests/test_cli.py` checks they match `DATASETS` and `pipeline.INGEST_MODES`.
 - Types: `_Ingester(report: Report)`, `http_client.fetch_json -> dict[str, Any]`, a typed callable in `save_chunks`.
 - Fixed: with `--ingest end` the files cleaned at the end were added after `report.written` was sorted.
 
