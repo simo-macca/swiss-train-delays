@@ -7,9 +7,17 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "beautifulsoup4>=4.15.0",
     "duckdb>=2.0.1",
+    "httpx>=0.28.1",
     "polars>=2.2.0",
+    "tenacity>=9.2.1",
+    "typer>=0.29.3",
 ]
+
+[project.scripts]
+# `uv run swiss-train-delays ...`; `python -m swiss_train_delays ...` works the same (__main__.py)
+swiss-train-delays = "swiss_train_delays.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]

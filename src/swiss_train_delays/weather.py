@@ -111,8 +111,14 @@ def output_name(csv_path: Path) -> str:
     return f"{stem}.parquet"
 
 
-def ingest(csv_path: str | Path, out_dir: str | Path = OUT_DIR) -> Path:
-    """Clean one hourly station CSV and write it as `<station>_h_<period>.parquet` into out_dir."""
+def ingest(
+    csv_path: str | Path, out_dir: str | Path = OUT_DIR, staged_dir: str | Path | None = None
+) -> Path:
+    """Clean one hourly station CSV and write it as `<station>_h_<period>.parquet` into out_dir.
+
+    `staged_dir` is accepted for the same interface as `trains` and ignored: the weather files
+    are small (a few MB) and kept as they are.
+    """
     csv_path = Path(csv_path)
     return write_parquet(clean(read_weather(csv_path)), Path(out_dir) / output_name(csv_path))
 
@@ -122,8 +128,13 @@ def is_hourly_csv(name: str) -> bool:
     return bool(HOURLY_FILE.match(name))
 
 
-def ingest_all(raw_dir: str | Path, out_dir: str | Path = OUT_DIR) -> list[Path]:
-    """Clean every hourly station file in raw_dir (e.g. data/raw/weather), sorted by name."""
+def ingest_all(
+    raw_dir: str | Path, out_dir: str | Path = OUT_DIR, staged_dir: str | Path | None = None
+) -> list[Path]:
+    """Clean every hourly station file in raw_dir (e.g. data/raw/weather), sorted by name.
+
+    `staged_dir` is ignored (see `ingest`).
+    """
     return [ingest(csv, out_dir) for csv in find_files(raw_dir, is_hourly_csv, FILE_PATTERN)]
 
 

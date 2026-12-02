@@ -35,7 +35,7 @@ curl -L -A "my-client" -o 2026-11-24_istdaten.csv \
 CKAN is the catalogue software behind data.opentransportdata.swiss. Its API returns the metadata of a dataset as JSON, including the download URL of every daily file.
 
 - Base URL: `https://api.opentransportdata.swiss/ckan-api/`
-- `package_show?id=ist-daten-v2`: dataset metadata; `result.resources` is the list of files, each with `name` (`2026-11-24_IstDaten.csv`) and `url` (the download URL from section 1).
+- `package_show?id=ist-daten-v2`: dataset metadata; `result.resources` is the list of files, each with `url` (the download URL from section 1), the file name in `identifier` (`2026-11-30_IstDaten.csv`) and in `name` / `title`, which are objects with one string per language (`{"de": "2026-11-30_IstDaten.csv", "en": ..., "fr": ..., "it": ...}`), plus e.g. `byte_size` and `last_modified`. Tried on 2026-12-01 with a key: 50 resources, newest 2026-11-30.
 - `package_list`: names of all datasets.
 - Metadata of all datasets also as DCAT: <https://data.opentransportdata.swiss/catalog.xml>.
 - Auth: header `Authorization: Bearer <key>`. Tried without a key: `401`. The standard CKAN path `https://data.opentransportdata.swiss/api/3/action/...` answered `403`.
@@ -43,8 +43,8 @@ CKAN is the catalogue software behind data.opentransportdata.swiss. Its API retu
 
 ### Getting a key
 
-1. Register at <https://api-manager.opentransportdata.swiss/> (email, name, password with at least 12 characters, a number and a special character).
-2. Create an application, pick the API ("CKAN"), "access with this plan", add it to the app. One key per API.
+1. Register at <https://api-manager.opentransportdata.swiss/> (email, surname, first name, password with at least 12 characters, a number and a special character).
+2. Create an application, pick the API ("CKAN": "read more", then "access with this plan") and add it to the application ("Select an App"). One key per API.
 3. Keep the key secret: store it in an environment variable or a git-ignored `.env` file, never in code.
 
 Every request should also send a `User-Agent` (any value), allow redirects and may send `Accept-Encoding: gzip, br, deflate`.

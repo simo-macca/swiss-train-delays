@@ -30,46 +30,76 @@ The second command installs git hooks (see `.pre-commit-config.yaml`): every com
 
 ## Usage
 
+Everything runs through one command, `swiss-train-delays` (installed by `uv sync`; `uv run python -m swiss_train_delays` is the same). `uv run swiss-train-delays --help` lists the subcommands, `uv run swiss-train-delays download --help` their options (the command line is built with [Typer](https://typer.tiangolo.com/)).
+
 ### Download and clean
 
 `download` fetches the raw files and cleans each one into Parquet right after it arrives:
 
 ```bash
-uv run python -m swiss_train_delays download all --from 2025-07-01 --delete-raw
+uv run swiss-train-delays download all --from 2025-07-01
 ```
 
 ```bash
-uv run python -m swiss_train_delays download trains --from 2026-10-01 --to 2026-10-31
+uv run swiss-train-delays download trains --from 2026-10-01 --to 2026-10-31
 ```
 
 - **Trains:** every day from `--from` to `--to` (default: yesterday). The last ~50 days come from the dataset page, older days are read out of the monthly archive ZIP one day at a time (~50 MB per day instead of ~1.5 GB per month). Days whose Parquet already exists are skipped; days that aren't published (yet) or fail to download (after 4 attempts with growing waits) are listed as not available and the run goes on, so running the same command again fetches only what is still missing.
 - **Weather:** the hourly files of `--station` (default `sma`) covering `--from` until now: the current year (`recent`) and the needed history decade. A file is only downloaded again when it changed on the server (its ETag is kept next to it as `.etag`).
-- **Options:** `--ingest each` (default: clean each file right after its download), `end` (download everything, then clean) or `none` (only download); `--delete-raw` removes each train CSV once its Parquet exists, so a long history needs only one raw day (~670 MB) on disk at a time; `--force` downloads again; `--raw-dir` / `--out-dir` as below.
-- **API key (optional):** with `OTD_CKAN_KEY` set in the environment, the list of recent days comes from the CKAN API instead of the dataset page ([how to get a key](docs/api/opentransportdata-downloads.md#getting-a-key)). Never commit the key; `.env` files are git-ignored.
+- **Options:** `--ingest each` (default: clean each file right after its download), `end` (download everything, then clean) or `none` (only download); each train CSV is deleted once its Parquet exists (also CSVs that were already in `data/raw/trains/`), so a long history needs only a few raw days (at most `--workers` + 1, ~670 MB each) on disk at a time; `--keep-raw` keeps them (with `--ingest none` they are always kept); `--force` downloads again; `--workers` sets how many train days are downloaded at the same time (default 4); `--raw-dir` / `--staged-dir` / `--out-dir` as below.
+- **One run at a time:** while a `download` or a clean command works on a data folder, a second one on the same `--raw-dir` stops at once with "another run is already working on ..." (two runs would write the same files). The lock (`<raw-dir>/.run.lock`) is released when a run ends, also after a crash or Ctrl-C. It uses `fcntl` (macOS, Linux); on Windows runs aren't locked.
+- **API key (optional):** with `OTD_CKAN_KEY` set, the list of recent days comes from the CKAN API instead of the dataset page; see [API key](#api-key-optional) below.
+
+### API key (optional)
+
+Without a key everything works: the recent train days are found through the links on the dataset page. With a key they come from the CKAN API, which returns JSON instead of a web page. To get and use one:
+
+1. Register at <https://api-manager.opentransportdata.swiss/> with your email, surname, first name and a password (at least 12 characters, with a number and a special character).
+2. Create an application.
+3. Choose the **CKAN** API ("read more", then "access with this plan") and add it to your application ("Select an App"). One key per API.
+4. In the project folder, copy the template and put the key after `OTD_CKAN_KEY=`:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+5. Run the download as usual (e.g. `uv run swiss-train-delays download trains --from <yesterday>`); the key is read from `.env` automatically. `.env` is git-ignored and must never be committed; a variable already set in your shell wins over `.env`.
+
+Limits per key (from the provider): 50 requests per minute and 20,000 per day; a run makes one CKAN request.
+
+### Three data layers for trains
+
+| Layer | Content | Size per day |
+| --- | --- | --- |
+| `data/raw/trains/<day>_istdaten.csv` | the downloaded file, all of Switzerland and all modes; deleted once cleaned | 430-670 MB |
+| `data/staged/trains/<day>.parquet` | every train row, every column still as text; kept | ~2 MB |
+| `data/processed/trains/<day>.parquet` | Zurich S-Bahn trains, typed and labelled | ~0.3 MB |
+
+The staged layer makes changes cheap: after a new region or label rule, `trains --all` rebuilds every day from it in seconds, without downloading again. `download` writes it for every new day; a day downloaded before the layer existed is downloaded once more to create it. Weather has no staged layer: its raw files are small and kept.
 
 ### Clean files already in data/raw
 
 One command cleans the raw files into Parquet, per dataset or all at once:
 
 ```bash
-uv run python -m swiss_train_delays all
+uv run swiss-train-delays all
 ```
 
 ```bash
-uv run python -m swiss_train_delays trains --all
+uv run swiss-train-delays trains --all
 ```
 
 ```bash
-uv run python -m swiss_train_delays weather data/raw/weather/ogd-smn_sma_h_recent.csv
+uv run swiss-train-delays weather data/raw/weather/ogd-smn_sma_h_recent.csv
 ```
 
 | Command | Input | Output |
 | --- | --- | --- |
-| `trains <csv>` or `trains --all` | daily IstDaten files `data/raw/trains/<YYYY-MM-DD>_istdaten.csv` | `data/processed/trains/<YYYY-MM-DD>.parquet`: Zurich S-Bahn trains, UTC times, delay label |
+| `trains <csv>` or `trains --all` | daily IstDaten files `data/raw/trains/<YYYY-MM-DD>_istdaten.csv` (staged first), and with `--all` every staged day in `data/staged/trains/` | `data/processed/trains/<YYYY-MM-DD>.parquet`: Zurich S-Bahn trains, UTC times, delay label |
 | `weather <csv>` or `weather --all` | hourly station files `data/raw/weather/ogd-smn_<station>_h_<period>.csv` | `data/processed/weather/<station>_h_<period>.parquet`: typed parameters with English names and units, UTC interval of each hour |
 | `all` | both | both |
 
-Other files in these folders are skipped. Each run prints a summary table per dataset: for trains rows, journeys, stations, labelled arrivals, share delayed, rows in a clock-change hour and implausible delays per day; for weather rows, first and last hour, missing hours and completely empty parameters per file and station. Files are processed one after another, so memory use stays that of one file; the run stops at the first file that fails, files already written stay. Options: `--raw-dir` (input root for `--all` and `all`, default `data/raw`; each dataset has its own subfolder) and `--out-dir` (output root, default `data/processed`; each dataset gets its own subfolder).
+Other files in these folders are skipped. Each run prints a summary table per dataset: for trains rows, journeys, stations, labelled arrivals, share delayed, rows in a clock-change hour and implausible delays per day; for weather rows, first and last hour, missing hours and completely empty parameters per file and station. Files are processed one after another, so memory use stays that of one file; the run stops at the first file that fails, files already written stay. Options: `--raw-dir` (input root for `--all` and `all`, default `data/raw`; each dataset has its own subfolder), `--staged-dir` (default `data/staged`) and `--out-dir` (output root, default `data/processed`; each dataset gets its own subfolder).
 
 Checks:
 
@@ -103,6 +133,7 @@ Or all hooks at once: `uv run pre-commit run --all-files`. On GitHub, every push
 
 ```text
 data/raw/         downloaded source files, trains/ and weather/ (git-ignored)
+data/staged/      compact copies of the train files, trains/ (git-ignored)
 data/processed/   Parquet output, trains/ and weather/ (git-ignored)
 docs/             data sources, APIs and file types
 notebooks/        local exploration notebooks (git-ignored)

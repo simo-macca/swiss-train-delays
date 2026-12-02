@@ -1,7 +1,14 @@
 """Filter daily IstDaten CSVs to Zurich S-Bahn trains and write them as Parquet.
 
-Output: data/processed/trains/<day>.parquet (e.g. 2026-11-24.parquet). Run it through the
-command line in `swiss_train_delays.cli` (`uv run python -m swiss_train_delays trains ...`).
+Layers, one file per day:
+
+- data/raw/trains/<day>_istdaten.csv: the downloaded file, all of Switzerland (430-670 MB).
+- data/staged/trains/<day>.parquet: every train row with every column still as text (~2 MB),
+  written by `stage`. A new region or label rule can be applied to it again in seconds, without
+  downloading the raw files again.
+- data/processed/trains/<day>.parquet: Zurich S-Bahn trains, typed and labelled (~0.3 MB).
+
+Run it through the command line in `swiss_train_delays.cli`.
 
 ingest_all processes the files one after another, so memory use stays that of one day. It stops
 at the first file that fails (e.g. a forecast time without seconds, see NOTES.md); files
@@ -24,13 +31,16 @@ Steps, all on a lazy Polars query (the ~670 MB CSV is never loaded completely):
    label is missing: has_clock_change_time, is_implausible_delay.
 """
 
+import re
 from pathlib import Path
 
 import polars as pl
 
-from swiss_train_delays.common import PROCESSED_DIR, find_files, write_parquet
+from swiss_train_delays.common import PROCESSED_DIR, STAGED_DIR, find_files, write_parquet
 
 OUT_DIR = PROCESSED_DIR / "trains"
+STAGED_DAY_DIR = STAGED_DIR / "trains"
+STAGED_FILE = re.compile(r"^\d{4}-\d{2}-\d{2}\.parquet$")  # data/staged/trains/<day>.parquet
 FILE_SUFFIX = "_istdaten.csv"  # daily files: <YYYY-MM-DD>_istdaten.csv (any case)
 FILE_PATTERN = f"*{FILE_SUFFIX}"  # shown in messages and the command line help
 
@@ -140,12 +150,15 @@ def local_to_utc(local: pl.Expr) -> pl.Expr:
 
 
 def read_istdaten(path: str | Path) -> pl.LazyFrame:
-    """Lazily scan one daily IstDaten CSV with every column as a string.
+    """Lazily scan one day, raw CSV or staged Parquet, with every column as a string.
 
     Columns that older files don't have (OPTIONAL_COLUMNS) are added as empty, so every day
     produces the same output columns.
     """
-    lazy = pl.scan_csv(path, separator=";", infer_schema=False, encoding="utf8")
+    if Path(path).suffix == ".parquet":
+        lazy = pl.scan_parquet(path)
+    else:
+        lazy = pl.scan_csv(path, separator=";", infer_schema=False, encoding="utf8")
     present = lazy.collect_schema().names()  # reads only the header
     missing = [c for c in OPTIONAL_COLUMNS if c not in present]
     return lazy.with_columns(pl.lit(None, pl.String).alias(c) for c in missing)
@@ -173,7 +186,9 @@ def clean(filtered: pl.LazyFrame) -> pl.LazyFrame:
     then the flags explaining a missing label (has_clock_change_time, is_implausible_delay).
 
     Rows are sorted by journey and then by scheduled time (arrival, or departure at the first
-    stop): joins and the streaming engine don't guarantee the CSV order.
+    stop), with departure time and stop as tie-breakers, so the same input always gives the same
+    file: joins and the streaming engine don't guarantee the CSV order. Rows without any
+    scheduled time (clock-change hours) come last in their journey.
     """
     typed = filtered.with_columns(
         pl.col("BETRIEBSTAG").str.strptime(pl.Date, "%d.%m.%Y"),
@@ -205,7 +220,16 @@ def clean(filtered: pl.LazyFrame) -> pl.LazyFrame:
             "has_clock_change_time",
             "is_implausible_delay",
         )
-        .sort("operating_day", "journey_id", pl.coalesce("arr_scheduled", "dep_scheduled"))
+        .sort(
+            "operating_day",
+            "journey_id",
+            pl.coalesce("arr_scheduled", "dep_scheduled"),
+            # tie-breakers: two stops of a journey can share the scheduled minute (diversions)
+            "dep_scheduled",
+            "stop_id",
+            "bpuic_raw",
+            nulls_last=True,
+        )
     )
 
 
@@ -236,11 +260,28 @@ def output_name(csv_path: Path) -> str:
     return f"{stem}.parquet"
 
 
-def ingest(csv_path: str | Path, out_dir: str | Path = OUT_DIR) -> Path:
-    """Filter one daily CSV and write it as `<day>.parquet` into out_dir."""
+def stage(csv_path: str | Path, staged_dir: str | Path = STAGED_DAY_DIR) -> Path:
+    """Keep every train row of one daily CSV, all columns as text, as `<day>.parquet`.
+
+    About 2 MB per day (1.9 MB measured for a 433 MB CSV); the input of every later cleaning.
+    """
     csv_path = Path(csv_path)
-    lazy = clean(filter_zurich_sbahn(read_istdaten(csv_path)))
-    return write_parquet(lazy, Path(out_dir) / output_name(csv_path))
+    trains_only = read_istdaten(csv_path).filter(pl.col("PRODUKT_ID") == "Zug")
+    return write_parquet(trains_only, Path(staged_dir) / output_name(csv_path))
+
+
+def ingest(
+    path: str | Path, out_dir: str | Path = OUT_DIR, staged_dir: str | Path | None = None
+) -> Path:
+    """Clean one day (raw CSV or staged Parquet) and write it as `<day>.parquet` into out_dir.
+
+    With staged_dir, a raw CSV is staged first and cleaned from its staged copy.
+    """
+    path = Path(path)
+    if staged_dir is not None and is_daily_csv(path.name):
+        path = stage(path, staged_dir)
+    lazy = clean(filter_zurich_sbahn(read_istdaten(path)))
+    return write_parquet(lazy, Path(out_dir) / output_name(path))
 
 
 def is_daily_csv(name: str) -> bool:
@@ -248,9 +289,27 @@ def is_daily_csv(name: str) -> bool:
     return name.lower().endswith(FILE_SUFFIX)
 
 
-def ingest_all(raw_dir: str | Path, out_dir: str | Path = OUT_DIR) -> list[Path]:
-    """Ingest every daily IstDaten file in raw_dir (e.g. data/raw/trains), in date order."""
-    return [ingest(csv, out_dir) for csv in find_files(raw_dir, is_daily_csv, FILE_PATTERN)]
+def ingest_all(
+    raw_dir: str | Path, out_dir: str | Path = OUT_DIR, staged_dir: str | Path | None = None
+) -> list[Path]:
+    """Clean every day, in date order.
+
+    Without staged_dir: every daily CSV in raw_dir. With staged_dir: first stage the CSVs found
+    in raw_dir (if any), then clean every staged day; this rebuilds the whole output from the
+    compact layer, without the raw files.
+    """
+    if staged_dir is None:
+        return [ingest(csv, out_dir) for csv in find_files(raw_dir, is_daily_csv, FILE_PATTERN)]
+    raw_dir, staged_dir = Path(raw_dir), Path(staged_dir)
+    if raw_dir.is_dir():
+        for csv in sorted(p for p in raw_dir.iterdir() if is_daily_csv(p.name)):
+            stage(csv, staged_dir)
+    if not staged_dir.is_dir() or not any(STAGED_FILE.match(p.name) for p in staged_dir.iterdir()):
+        raise FileNotFoundError(
+            f"no {FILE_PATTERN} files in {raw_dir} and no staged days in {staged_dir}"
+        )
+    days = find_files(staged_dir, STAGED_FILE.match, "<YYYY-MM-DD>.parquet")
+    return [ingest(day, out_dir) for day in days]
 
 
 def summary(parquet_paths: list[Path]) -> pl.DataFrame:
