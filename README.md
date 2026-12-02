@@ -156,7 +156,8 @@ Or all hooks at once: `uv run pre-commit run --all-files`.
 src/swiss_train_delays/
   cli.py          the swiss-train-delays command
   pipeline.py     download, then clean
-  download.py     HTTP: archive, dataset page, MeteoSwiss
+  download.py     the sources: archive, dataset page, MeteoSwiss
+  http_client.py  shared HTTP client, retries, safe file writes
   trains.py       stage and clean train days
   weather.py      clean hourly weather files
   common.py       shared helpers: folders, writing Parquet, run lock

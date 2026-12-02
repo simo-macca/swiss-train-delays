@@ -99,8 +99,8 @@ def test_missing_folder_or_files_give_an_error_message(raw_dir):
 def test_download_passes_the_options_to_the_pipeline(monkeypatch, tmp_path):
     calls = []
 
-    def fake_fetch_trains(*args):
-        calls.append(args)
+    def fake_fetch_trains(*args, **options):
+        calls.append((args, options))
         return pipeline.Report()
 
     monkeypatch.setattr(pipeline, "fetch_trains", fake_fetch_trains)
@@ -109,15 +109,16 @@ def test_download_passes_the_options_to_the_pipeline(monkeypatch, tmp_path):
         "--keep-raw", "--workers", "2", "--ingest", "end",
     )  # fmt: skip
     assert result.exit_code == 0, result.output
-    start, end, _raw, _out, ingest, keep_raw, force, _staged, workers = calls[0]
-    assert (str(start), str(end), ingest, keep_raw, force, workers) == (
-        "2026-11-01", "2026-11-03", "end", True, False, 2
-    )  # fmt: skip
+    (start, end, _raw, _out), options = calls[0]
+    assert (str(start), str(end)) == ("2026-11-01", "2026-11-03")
+    assert {k: options[k] for k in ("ingest", "keep_raw", "force", "workers")} == {
+        "ingest": "end", "keep_raw": True, "force": False, "workers": 2
+    }  # fmt: skip
     assert "trains: 0 downloaded" in result.output
 
 
 def test_second_run_on_the_same_folder_stops(monkeypatch, tmp_path):
-    monkeypatch.setattr(pipeline, "fetch_trains", lambda *args: pipeline.Report())
+    monkeypatch.setattr(pipeline, "fetch_trains", lambda *args, **options: pipeline.Report())
     raw = tmp_path / "raw"
     with exclusive_lock(raw / cli.LOCK_FILE):  # a first run is still going
         result = run("download", "trains", "--from", "2026-11-01", "--raw-dir", raw)

@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from swiss_train_delays import download
+from swiss_train_delays import http_client
 
 
 @pytest.fixture(autouse=True)
@@ -18,11 +18,55 @@ def run_in_tmp_dir(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     """Fail any test that would reach a real server: the shared client gets a transport that
-    raises. Tests that need HTTP replace it with their own fake server (tests/test_download.py).
+    raises. Tests that need HTTP use the `server` fixture below instead.
     RuntimeError is not a network error, so the pipeline doesn't swallow it as "not available".
     """
 
     def refuse(request: httpx.Request) -> httpx.Response:
         raise RuntimeError(f"tests must not use the network: {request.method} {request.url}")
 
-    monkeypatch.setattr(download, "_client", download.new_client(httpx.MockTransport(refuse)))
+    monkeypatch.setattr(http_client, "_client", http_client.new_client(httpx.MockTransport(refuse)))
+
+
+class FakeServer:
+    """httpx transport handler: serves bytes per URL, honours Range and If-None-Match, records
+    the requests and can fail the next ones."""
+
+    def __init__(self):
+        self.files: dict[str, bytes] = {}
+        self.etags: dict[str, str] = {}
+        self.redirects: dict[str, str] = {}
+        self.requests: list[httpx.Request] = []
+        self.fail_next: list[int | Exception] = []  # HTTP codes or exceptions, served first
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        self.requests.append(request)
+        if self.fail_next:
+            failure = self.fail_next.pop(0)
+            if isinstance(failure, Exception):
+                raise failure
+            return httpx.Response(failure)
+        if url in self.redirects:
+            return httpx.Response(302, headers={"Location": self.redirects[url]})
+        if url not in self.files:
+            return httpx.Response(404)
+        body, etag = self.files[url], self.etags.get(url)
+        if etag and request.headers.get("If-None-Match") == etag:
+            return httpx.Response(304)
+        headers = {"ETag": etag} if etag else {}
+        if range_header := request.headers.get("Range"):
+            start, end = map(int, range_header.removeprefix("bytes=").split("-"))
+            headers["Content-Range"] = f"bytes {start}-{end}/{len(body)}"
+            return httpx.Response(206, headers=headers, content=body[start : end + 1])
+        return httpx.Response(200, headers=headers, content=body)
+
+
+@pytest.fixture
+def server(monkeypatch):
+    """A fake server behind the real client settings (User-Agent, redirects ...); no waiting
+    between retries."""
+    fake = FakeServer()
+    monkeypatch.setattr(http_client, "_client", http_client.new_client(httpx.MockTransport(fake)))
+    monkeypatch.setattr(http_client.time, "sleep", lambda s: None)
+    return fake

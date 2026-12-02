@@ -2,11 +2,23 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-02: code readability (user)
+
+[Why](../../NOTES.md#2026-12-02-code-readability).
+
+- `http_client.py` split out of `download.py`: the shared client, `retrying` (with `before_sleep_log` at WARNING), `fetch_*`, `save_chunks`, `download_file`, `RangeReader`, `DownloadError`, `LocalWriteError`, `stop_downloads`. Named `http_client` so it can't be mistaken for the standard library's `http`. Its tests are in `tests/test_http_client.py`; the fake server and the `server` fixture moved to `tests/conftest.py`.
+- `pipeline.fetch_trains` split into `_train_day_done`, `_clean_from_staged`, `_ingest_raw_already_there`, `_day_fetcher`, `_download_days`; `fetch_trains` / `fetch_weather` options keyword-only; `cli._print_report` prints a report.
+- `Report.missing` holds only names: days (`2026-11-24`) or weather files (`ogd-smn_<station>_h_*.csv` when a station has none, with a warning).
+- `trains.py` and `weather.py`: helpers before the code that uses them; `trains.OUTPUT_COLUMNS` (from `KEY_COLUMNS`, `COLUMNS`, `LABEL_COLUMNS`, `FLAG_COLUMNS`) is the one output column list (checked: 2025-10-26 and 2026-11-24 rebuild identically); decision dates removed from code comments; British spelling.
+- `common.DatasetModule` (`typing.Protocol`, parameters positional-only because `trains` and `weather` name the first one differently) types `cli.DATASETS`; pyright accepts it. pyright still reports 3 older errors in `cli.py`: the `StrEnum` built from a dict (`Dataset`, `IngestMode`) isn't understood as a type.
+- Types: `_Ingester(report: Report)`, `http_client.fetch_json -> dict[str, Any]`, a typed callable in `save_chunks`.
+- Fixed: with `--ingest end` the files cleaned at the end were added after `report.written` was sorted.
+
 ## 2026-12-02: archive first for train days (user)
 
 [Why](../../NOTES.md#2026-12-02-train-days-from-the-archive-first).
 
-- `pipeline.fetch_trains` tries `download.archive_day` first and `download.download_day` (dataset page) only when the month isn't archived, the day isn't in the ZIP, or the archive can't be read; not after a stop (`download.stop_downloads`). Measured: archive day ~2.2 s / ~50 MB, page day ~15 s / ~660 MB.
+- `pipeline.fetch_trains` tries `download.archive_day` first and `download.download_day` (dataset page) only when the month isn't archived, the day isn't in the ZIP, or the archive can't be read; not after a stop (`http_client.stop_downloads`). Measured: archive day ~2.2 s / ~50 MB, page day ~15 s / ~660 MB.
 - `download.NotArchived` (subclass of `DownloadError`, HTTP 404) marks a month without ZIP; the month is kept in a set and asked only once per run.
 - `tests/conftest.py` `no_network`: every test's shared client gets a transport that raises `RuntimeError`. One pipeline test had reached the real archive server.
 
@@ -88,7 +100,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 [Why](../../NOTES.md#2026-11-30-download-pipeline).
 
 - `download.py` (network) and `pipeline.py` (download, then ingest) are separate from the dataset modules.
-- Archive days by HTTP range requests (`download.RangeReader`), one day per call; daily files listed from the dataset page or, with `OTD_CKAN_KEY`, the CKAN API. Order changed on 2026-12-02 (archive first, above).
+- Archive days by HTTP range requests (`http_client.RangeReader`), one day per call; daily files listed from the dataset page or, with `OTD_CKAN_KEY`, the CKAN API. Order changed on 2026-12-02 (archive first, above).
 - `--ingest each` (default), `end`, `none`.
 - Weather: STAC asset list, `recent` plus the history decades covering `--from`; ETag kept in `<file>.etag` for conditional downloads.
 - User-Agent `open-data-downloader/1.0`: no personal or project details sent.

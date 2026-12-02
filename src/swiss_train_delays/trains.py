@@ -11,17 +11,16 @@ Layers, one file per day:
 Run it through the command line in `swiss_train_delays.cli`.
 
 ingest_all processes the files one after another, so memory use stays that of one day. It stops
-at the first file that fails (e.g. a forecast time without seconds, see NOTES.md); files
-already written stay.
+at the first file that fails (e.g. a forecast time without seconds, an open question in
+NOTES.md); files already written stay.
 
 Steps, all on a lazy Polars query (the ~660 MB CSV is never loaded completely):
 
 1. Read every column as a string: type inference breaks on foreign stop IDs like
    "1300142LUINO1". Columns that older files lack (SLOID before 2025-10-13) are added empty.
-2. Normalize the stop ID (BPUIC field) to the 7-digit stop code.
+2. Normalise the stop ID (BPUIC field) to the 7-digit stop code.
 3. Keep S-Bahn trains (day and night, SBAHN_CATEGORIES) whose journey calls at least one
-   station in ZURICH_STATIONS, and of those journeys only the Swiss stops (region decided
-   2026-11-25, night S-Bahn added 2026-11-26, see NOTES.md).
+   station in ZURICH_STATIONS, and of those journeys only the Swiss stops (why: NOTES.md).
 4. Parse dates, times and booleans; convert the times from Swiss local time to UTC, the time
    zone of the weather data.
 5. Rename the columns to English.
@@ -70,6 +69,17 @@ COLUMNS: dict[str, str] = {
     "SLOID": "sloid",
 }
 
+KEY_COLUMNS = ["operating_day", "journey_id", "stop_id"]
+LABEL_COLUMNS = ["arr_delay_min", "is_delayed"]
+FLAG_COLUMNS = ["has_clock_change_time", "is_implausible_delay"]  # why a label is missing
+# Output: key columns, then the COLUMNS order, then the label, then the flags
+OUTPUT_COLUMNS = [
+    *KEY_COLUMNS,
+    *(c for c in COLUMNS.values() if c not in KEY_COLUMNS),
+    *LABEL_COLUMNS,
+    *FLAG_COLUMNS,
+]
+
 # Columns missing in older files: SLOID only exists from 2025-10-13 on (21 instead of 22 columns
 # from 2025-07-13, the first v2 day, to 2025-10-12).
 OPTIONAL_COLUMNS = ["SLOID"]
@@ -81,7 +91,7 @@ TIME_COLUMNS = ["ANKUNFTSZEIT", "AN_PROGNOSE", "ABFAHRTSZEIT", "AB_PROGNOSE"]
 LOCAL_TIME_ZONE = "Europe/Zurich"  # assumed: the source doesn't document a time zone
 
 DELAY_THRESHOLD_MIN = 3  # a stop counts as delayed at >= 3 min late
-# Plausible arrival delays (decided 2026-11-29): outside this range the time is a data error
+# Plausible arrival delays: outside this range the time is a data error
 # (e.g. dated a day off) and the arrival gets no label; the row stays, flagged.
 DELAY_RANGE_MIN = (-15, 6 * 60)
 
@@ -120,6 +130,17 @@ SBAHN_CATEGORIES = ["S", "SN"]
 SWISS_MIN, SWISS_MAX = 8_500_000, 8_599_999  # Swiss stop codes start with country code 85
 
 
+def is_daily_csv(name: str) -> bool:
+    """A daily IstDaten file (`*_istdaten.csv`, any case); not e.g. the MeteoSwiss weather file."""
+    return name.lower().endswith(FILE_SUFFIX)
+
+
+def output_name(csv_path: Path) -> str:
+    """`2026-11-24_istdaten.csv` -> `2026-11-24.parquet`; other names keep their stem."""
+    stem = csv_path.name[: -len(FILE_SUFFIX)] if is_daily_csv(csv_path.name) else csv_path.stem
+    return f"{stem}.parquet"
+
+
 def normalise_stop_id(bpuic: pl.Expr) -> pl.Expr:
     """Map the BPUIC field to the 7-digit stop code (Int32), or null if the format is unknown.
 
@@ -142,7 +163,7 @@ def local_to_utc(local: pl.Expr) -> pl.Expr:
     """Read naive Swiss local times as Europe/Zurich and convert them to UTC.
 
     Times that don't exist (the skipped hour in March) or exist twice (the repeated hour in
-    October) become null instead of being guessed (decided 2026-11-29); `clean` flags them.
+    October) become null instead of being guessed; `clean` flags them.
     """
     return local.dt.replace_time_zone(
         LOCAL_TIME_ZONE, ambiguous="null", non_existent="null"
@@ -179,11 +200,31 @@ def filter_zurich_sbahn(raw: pl.LazyFrame) -> pl.LazyFrame:
     )
 
 
+def add_delay_label() -> list[pl.Expr]:
+    """Arrival delay in minutes (`arr_delay_min`) and the flag `is_implausible_delay`.
+
+    The delay is null unless the arrival is a usable label (why each rule: NOTES.md):
+    - confirmed: status REAL (PROGNOSE, GESCHAETZT and UNBEKANNT were never measured);
+    - the train really stopped: not cancelled and not passed through (late trains skip stops to
+      catch up, so a pass-through is a consequence of the delay);
+    - both times known: null in a clock-change hour;
+    - plausible: within DELAY_RANGE_MIN; outside it the row is flagged `is_implausible_delay`.
+    """
+    delay = (pl.col("arr_actual") - pl.col("arr_scheduled")).dt.total_seconds(fractional=True) / 60
+    stopped = (
+        (pl.col("arr_status") == "REAL") & ~pl.col("is_cancelled") & ~pl.col("is_pass_through")
+    )
+    plausible = delay.is_between(*DELAY_RANGE_MIN)
+    return [
+        pl.when(stopped & plausible).then(delay).alias("arr_delay_min"),
+        (stopped & ~plausible).fill_null(False).alias("is_implausible_delay"),
+    ]
+
+
 def clean(filtered: pl.LazyFrame) -> pl.LazyFrame:
     """Parse types, convert times to UTC, rename columns to English and add the delay label.
 
-    Column order: key columns, then COLUMNS order, then the label (arr_delay_min, is_delayed),
-    then the flags explaining a missing label (has_clock_change_time, is_implausible_delay).
+    Columns: OUTPUT_COLUMNS.
 
     Rows are sorted by journey and then by scheduled time (arrival, or departure at the first
     stop), with departure time and stop as tie-breakers, so the same input always gives the same
@@ -205,21 +246,11 @@ def clean(filtered: pl.LazyFrame) -> pl.LazyFrame:
         pl.any_horizontal(in_clock_change).alias("has_clock_change_time"),
         local_to_utc(pl.col(TIME_COLUMNS)),
     )
-    key = ["operating_day", "journey_id", "stop_id"]
-    rest = [c for c in COLUMNS.values() if c not in key]
     return (
         utc.rename(COLUMNS)
-        .select(*key, *rest, "has_clock_change_time")
         .with_columns(add_delay_label())
         .with_columns(is_delayed=pl.col("arr_delay_min") >= DELAY_THRESHOLD_MIN)
-        .select(
-            *key,
-            *rest,
-            "arr_delay_min",
-            "is_delayed",
-            "has_clock_change_time",
-            "is_implausible_delay",
-        )
+        .select(OUTPUT_COLUMNS)
         .sort(
             "operating_day",
             "journey_id",
@@ -231,33 +262,6 @@ def clean(filtered: pl.LazyFrame) -> pl.LazyFrame:
             nulls_last=True,
         )
     )
-
-
-def add_delay_label() -> list[pl.Expr]:
-    """Arrival delay in minutes (`arr_delay_min`) and the flag `is_implausible_delay`.
-
-    The delay is null unless the arrival is a usable label (rules decided 2026-11-25/29):
-    - confirmed: status REAL (PROGNOSE, GESCHAETZT and UNBEKANNT were never measured);
-    - the train really stopped: not cancelled and not passed through (late trains skip stops to
-      catch up, so a pass-through is a consequence of the delay);
-    - both times known: null in a clock-change hour;
-    - plausible: within DELAY_RANGE_MIN; outside it the row is flagged `is_implausible_delay`.
-    """
-    delay = (pl.col("arr_actual") - pl.col("arr_scheduled")).dt.total_seconds(fractional=True) / 60
-    stopped = (
-        (pl.col("arr_status") == "REAL") & ~pl.col("is_cancelled") & ~pl.col("is_pass_through")
-    )
-    plausible = delay.is_between(*DELAY_RANGE_MIN)
-    return [
-        pl.when(stopped & plausible).then(delay).alias("arr_delay_min"),
-        (stopped & ~plausible).fill_null(False).alias("is_implausible_delay"),
-    ]
-
-
-def output_name(csv_path: Path) -> str:
-    """`2026-11-24_istdaten.csv` -> `2026-11-24.parquet`; other names keep their stem."""
-    stem = csv_path.name[: -len(FILE_SUFFIX)] if is_daily_csv(csv_path.name) else csv_path.stem
-    return f"{stem}.parquet"
 
 
 def stage(csv_path: str | Path, staged_dir: str | Path = STAGED_DAY_DIR) -> Path:
@@ -282,11 +286,6 @@ def ingest(
         path = stage(path, staged_dir)
     lazy = clean(filter_zurich_sbahn(read_istdaten(path)))
     return write_parquet(lazy, Path(out_dir) / output_name(path))
-
-
-def is_daily_csv(name: str) -> bool:
-    """A daily IstDaten file (`*_istdaten.csv`, any case); not e.g. the MeteoSwiss weather file."""
-    return name.lower().endswith(FILE_SUFFIX)
 
 
 def ingest_all(

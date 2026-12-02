@@ -30,35 +30,39 @@ from pathlib import Path
 
 import httpx
 
-from swiss_train_delays import download, trains, weather
+from swiss_train_delays import download, http_client, trains, weather
 
 logger = logging.getLogger(__name__)
 
 INGEST_MODES = ("each", "end", "none")
 WORKERS = 4  # parallel downloads: fast, and still a light load on the servers
 # Download failures that make one file unavailable without stopping the run. Local write errors
-# are download.LocalWriteError and stop the run, like errors while cleaning.
-NETWORK_ERRORS = (download.DownloadError, httpx.HTTPError)
+# are http_client.LocalWriteError and stop the run, like errors while cleaning.
+NETWORK_ERRORS = (http_client.DownloadError, httpx.HTTPError)
 
 
 @dataclass
 class Report:
-    """What a run did; `written` are the Parquet files created in this run."""
+    """What a run did. Days and files that weren't downloaded are given by name: a day as
+    `2026-11-24`, a weather file by its name or pattern."""
 
-    downloaded: list[Path] = field(default_factory=list)
-    skipped: list[str] = field(default_factory=list)
-    missing: list[str] = field(default_factory=list)
-    written: list[Path] = field(default_factory=list)
+    downloaded: list[Path] = field(default_factory=list)  # raw files fetched in this run
+    skipped: list[str] = field(default_factory=list)  # days or files already done
+    missing: list[str] = field(default_factory=list)  # days or files not available
+    written: list[Path] = field(default_factory=list)  # Parquet files created in this run
 
 
 def days_between(start: date, end: date) -> list[date]:
+    """Every day from start to end, both included."""
     return [start + timedelta(days=i) for i in range((end - start).days + 1)]
 
 
 class _Ingester:
     """Runs the ingest function per file ("each"), at the end ("end") or never ("none")."""
 
-    def __init__(self, mode: str, ingest: Callable[[Path, Path], Path], out_dir: Path, report):
+    def __init__(
+        self, mode: str, ingest: Callable[[Path, Path], Path], out_dir: Path, report: Report
+    ):
         if mode not in INGEST_MODES:
             raise ValueError(f"ingest must be one of {INGEST_MODES}, not {mode!r}")
         self.mode, self.ingest, self.out_dir, self.report = mode, ingest, out_dir, report
@@ -84,6 +88,7 @@ def fetch_trains(
     end: date,
     raw_dir: Path,
     out_dir: Path,
+    *,
     ingest: str = "each",
     keep_raw: bool = False,
     force: bool = False,
@@ -105,52 +110,84 @@ def fetch_trains(
     ingester = _Ingester(
         ingest, lambda csv, out: trains.ingest(csv, out, staged_dir), out_dir, report
     )
-
-    def staged(day: date) -> Path | None:
-        return None if staged_dir is None else staged_dir / f"{day.isoformat()}.parquet"
-
-    def done(day: date) -> bool:
-        """Nothing left to do: output (and staged copy) exist, or without ingest the CSV does."""
-        csv = raw_dir / download.train_file_name(day)
-        if ingest == "none":
-            return csv.exists() or bool(staged(day) and staged(day).exists())
-        output_ok = (out_dir / trains.output_name(csv)).exists()
-        return output_ok and (staged(day) is None or staged(day).exists())
-
-    todo = [d for d in days_between(start, end) if force or not done(d)]
-    report.skipped += [d.isoformat() for d in days_between(start, end) if d not in todo]
-
-    # Days with a staged copy only need cleaning again (e.g. after a rule change)
-    if ingest != "none":
-        for day in [d for d in todo if not force and staged(d) and staged(d).exists()]:
-            todo.remove(day)
-            report.written.append(trains.ingest(staged(day), out_dir))
-            if not keep_raw:  # a raw CSV left from an earlier run isn't needed any more
-                (raw_dir / download.train_file_name(day)).unlink(missing_ok=True)
-
-    def got(day: date, csv: Path) -> None:
-        report.downloaded.append(csv)
-        logger.info("downloaded %s", csv)
-        ingester.add(csv, not keep_raw)
-
-    # Days whose CSV is already in raw_dir only need the ingest
-    for day in [d for d in todo if (raw_dir / download.train_file_name(d)).exists() and not force]:
-        todo.remove(day)
-        ingester.add(raw_dir / download.train_file_name(day), not keep_raw)
-
-    daily: dict[date, str] = {}
+    days = days_between(start, end)
+    done = {
+        d for d in days if not force and _train_day_done(d, raw_dir, out_dir, staged_dir, ingest)
+    }
+    todo = [d for d in days if d not in done]
+    report.skipped += [d.isoformat() for d in days if d in done]
+    if not force:
+        if ingest != "none":
+            todo = _clean_from_staged(todo, raw_dir, out_dir, staged_dir, keep_raw, report)
+        todo = _ingest_raw_already_there(todo, raw_dir, ingester, keep_raw)
     if todo:
-        try:
-            daily = download.list_daily_files()
-        except NETWORK_ERRORS as e:  # the archived days can still be fetched
-            logger.warning("dataset page not available, trying the archive only: %s", e)
+        _download_days(todo, raw_dir, workers, report, lambda csv: ingester.add(csv, not keep_raw))
+    ingester.finish(not keep_raw)  # "end": clean now, in download order
+    report.missing.sort()
+    report.downloaded.sort()
+    report.written.sort()
+    return report
 
+
+def _staged_path(staged_dir: Path | None, day: date) -> Path | None:
+    return None if staged_dir is None else staged_dir / f"{day.isoformat()}.parquet"
+
+
+def _train_day_done(
+    day: date, raw_dir: Path, out_dir: Path, staged_dir: Path | None, ingest: str
+) -> bool:
+    """Nothing left to do: output (and staged copy) exist, or without ingest the CSV does."""
+    csv = raw_dir / download.train_file_name(day)
+    staged = _staged_path(staged_dir, day)
+    if ingest == "none":
+        return csv.exists() or bool(staged and staged.exists())
+    output_ok = (out_dir / trains.output_name(csv)).exists()
+    return output_ok and (staged is None or staged.exists())
+
+
+def _clean_from_staged(
+    todo: list[date],
+    raw_dir: Path,
+    out_dir: Path,
+    staged_dir: Path | None,
+    keep_raw: bool,
+    report: Report,
+) -> list[date]:
+    """Clean the days that have a staged copy (e.g. after a rule change); returns the rest."""
+    rest = []
+    for day in todo:
+        staged = _staged_path(staged_dir, day)
+        if staged is None or not staged.exists():
+            rest.append(day)
+            continue
+        report.written.append(trains.ingest(staged, out_dir))
+        if not keep_raw:  # a raw CSV left from an earlier run isn't needed any more
+            (raw_dir / download.train_file_name(day)).unlink(missing_ok=True)
+    return rest
+
+
+def _ingest_raw_already_there(
+    todo: list[date], raw_dir: Path, ingester: _Ingester, keep_raw: bool
+) -> list[date]:
+    """Hand the days whose CSV is already in raw_dir to the ingester; returns the rest."""
+    rest = []
+    for day in todo:
+        csv = raw_dir / download.train_file_name(day)
+        if csv.exists():
+            ingester.add(csv, not keep_raw)
+        else:
+            rest.append(day)
+    return rest
+
+
+def _day_fetcher(raw_dir: Path, daily: dict[date, str]) -> Callable[[date], Path | None]:
+    """A function that downloads one day: the archive first (~50 MB per day), else the dataset
+    page (~660 MB); it returns None when neither has the day. Runs in the worker threads."""
     # Months whose archive ZIP doesn't exist yet: asked once per month, then straight to the
     # dataset page (days downloaded at the same time may each ask once; harmless).
     not_archived: set[tuple[int, int]] = set()
 
     def fetch(day: date) -> Path | None:
-        """The archive first (~50 MB per day), else the dataset page (~660 MB); None: neither."""
         month = (day.year, day.month)
         if month not in not_archived:
             try:
@@ -158,7 +195,7 @@ def fetch_trains(
             except download.NotArchived:
                 not_archived.add(month)
             except NETWORK_ERRORS as e:
-                if download.stop_downloads.is_set() or day not in daily:
+                if http_client.stop_downloads.is_set() or day not in daily:
                     raise  # stopping (Ctrl-C, an error), or no other source
                 logger.warning("archive not readable for %s, using the dataset page: %s", day, e)
             else:
@@ -168,8 +205,25 @@ def fetch_trains(
             return download.download_day(daily[day], raw_dir, day)
         return None
 
-    # Sliding window: at most `workers` downloads in flight, so raw CSVs can't pile up while the
-    # main thread cleans; a new day starts only when an earlier one has been handled.
+    return fetch
+
+
+def _download_days(
+    todo: list[date],
+    raw_dir: Path,
+    workers: int,
+    report: Report,
+    on_download: Callable[[Path], None],
+) -> None:
+    """Download the days in `workers` threads; each finished CSV goes to on_download, in this
+    thread, before the next day starts (sliding window: raw CSVs can't pile up while cleaning)."""
+    daily: dict[date, str] = {}
+    try:
+        daily = download.list_daily_files()
+    except NETWORK_ERRORS as e:  # the archived days can still be fetched
+        logger.warning("dataset page not available, trying the archive only: %s", e)
+    fetch = _day_fetcher(raw_dir, daily)
+
     queue = iter(todo)
     pool = ThreadPoolExecutor(max_workers=workers)
     running: dict[Future, date] = {}
@@ -185,7 +239,6 @@ def fetch_trains(
                 except NETWORK_ERRORS as e:
                     logger.warning("not available: %s: %s", day, e)
                     report.missing.append(day.isoformat())
-                    csv = None
                 else:
                     if csv is None:
                         logger.warning(
@@ -193,21 +246,17 @@ def fetch_trains(
                         )
                         report.missing.append(day.isoformat())
                     else:
-                        got(day, csv)
+                        report.downloaded.append(csv)
+                        logger.info("downloaded %s", csv)
+                        on_download(csv)
                 for next_day in itertools.islice(queue, 1):
                     running[pool.submit(fetch, next_day)] = next_day
     except BaseException:
-        download.stop_downloads.set()  # running downloads stop at their next chunk
+        http_client.stop_downloads.set()  # running downloads stop at their next chunk
         raise
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
-        download.stop_downloads.clear()
-
-    report.missing.sort()
-    report.downloaded.sort()
-    report.written.sort()
-    ingester.finish(not keep_raw)
-    return report
+        http_client.stop_downloads.clear()
 
 
 def fetch_weather(
@@ -215,6 +264,7 @@ def fetch_weather(
     first_year: int,
     raw_dir: Path,
     out_dir: Path,
+    *,
     ingest: str = "each",
     force: bool = False,
 ) -> Report:
@@ -224,7 +274,8 @@ def fetch_weather(
     ingester = _Ingester(ingest, weather.ingest, out_dir, report)
     files = download.hourly_files(download.station_files(station), station, first_year)
     if not files:
-        report.missing.append(f"no hourly files for station {station}")
+        logger.warning("no hourly files for station %s", station)
+        report.missing.append(f"ogd-smn_{station.lower()}_h_*.csv")
     for name, url in sorted(files.items()):
         csv = raw_dir / name
         if force:
