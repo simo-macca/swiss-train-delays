@@ -129,12 +129,12 @@ uv run pre-commit install
 
 - **On every commit:** ruff (lint and format), a Markdown style check (markdownlint, which also fixes what it can), some file checks, and a guard that refuses files under `data/`. When a hook changes a file, the commit stops: review the change, add the file again and commit.
 - **On every push:** the tests.
-- **On GitHub:** every push and pull request runs the same checks (`.github/workflows/ci.yml`); there, a fix markdownlint would make fails the run instead of being committed.
+- **On GitHub:** every push and pull request runs the same checks plus a type check with pyright (`.github/workflows/ci.yml`); there, a fix markdownlint would make fails the run instead of being committed.
 
 All checks by hand:
 
 ```bash
-uv run ruff check . && uv run ruff format --check . && uv run pre-commit run markdownlint-cli2 --all-files && uv run pytest
+uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pre-commit run markdownlint-cli2 --all-files && uv run pytest
 ```
 
 Or all hooks at once: `uv run pre-commit run --all-files`.

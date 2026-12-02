@@ -40,7 +40,7 @@ Details are in each module's docstring; this table says where to look.
 - `docs/`: what was found online and in the files, no references to the project code: data sources (`docs/data/`), their download APIs (`docs/api/`), one generic description per type of file (`docs/files/`). Index: `docs/README.md`.
 - `data/raw/<dataset>/`, `data/staged/trains/`, `data/processed/<dataset>/` (`trains`, `weather`): git-ignored data; the CLI command name is the subfolder name.
 - `notebooks/`: the user's local exploration notebooks, git-ignored (not part of the project).
-- `.github/workflows/ci.yml`: GitHub Actions CI (lock check, ruff, format check, markdownlint, pytest) on every push and pull request.
+- `.github/workflows/ci.yml`: GitHub Actions CI (lock check, ruff, format check, pyright, markdownlint, pytest) on every push and pull request.
 - `.pre-commit-config.yaml`: git hooks (file checks, ruff, markdownlint, `data/` guard; pytest on push). `.markdownlint-cli2.yaml`: Markdown lint rules.
 - `NOTES.md`: the user's decisions and why (newest first, with an index), open questions, answers to the user's questions.
 - `.claude/context/decisions.md`: technical details of each decision, linked to its `NOTES.md` entry.

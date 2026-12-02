@@ -45,10 +45,21 @@ LOCK_FILE = ".run.lock"  # in --raw-dir: one run at a time (download or clean) p
 DATASETS: dict[str, DatasetModule] = {"trains": trains, "weather": weather}
 
 
-# Choices for the command line, built from their source so they can't drift apart
-Dataset = StrEnum("Dataset", {name: name for name in [*DATASETS, "all"]})
-IngestMode = StrEnum("IngestMode", {mode: mode for mode in pipeline.INGEST_MODES})
-DEFAULT_INGEST = IngestMode("each")
+# Choices for the command line. Written out so type checkers and editors know the values;
+# tests/test_cli.py checks that they match DATASETS and pipeline.INGEST_MODES.
+class Dataset(StrEnum):
+    trains = "trains"
+    weather = "weather"
+    all = "all"
+
+
+class IngestMode(StrEnum):
+    each = "each"
+    end = "end"
+    none = "none"
+
+
+DEFAULT_INGEST = IngestMode.each
 
 
 app = typer.Typer(

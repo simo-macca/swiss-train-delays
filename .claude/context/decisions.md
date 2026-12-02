@@ -2,6 +2,13 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-02: type check with pyright (user)
+
+[Why](../../NOTES.md#2026-12-02-type-check-with-pyright).
+
+- pyright 1.1.414 as a dev dependency; `[tool.pyright]` in `pyproject.toml`: `src` and `tests`, Python 3.12, `typeCheckingMode = "standard"`. CI step "Type check" (`uv run pyright`) after the format check; not in pre-commit.
+- Fixed to reach 0 errors: `download.daily_files_from_page` skips a non-string `href`; `trains.is_staged_day` (a bool) instead of passing `STAGED_FILE.match` to `find_files`; a `None` check in `tests/test_settings.py`.
+
 ## 2026-12-02: code readability (user)
 
 [Why](../../NOTES.md#2026-12-02-code-readability).
@@ -10,7 +17,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 - `pipeline.fetch_trains` split into `_train_day_done`, `_clean_from_staged`, `_ingest_raw_already_there`, `_day_fetcher`, `_download_days`; `fetch_trains` / `fetch_weather` options keyword-only; `cli._print_report` prints a report.
 - `Report.missing` holds only names: days (`2026-11-24`) or weather files (`ogd-smn_<station>_h_*.csv` when a station has none, with a warning).
 - `trains.py` and `weather.py`: helpers before the code that uses them; `trains.OUTPUT_COLUMNS` (from `KEY_COLUMNS`, `COLUMNS`, `LABEL_COLUMNS`, `FLAG_COLUMNS`) is the one output column list (checked: 2025-10-26 and 2026-11-24 rebuild identically); decision dates removed from code comments; British spelling.
-- `common.DatasetModule` (`typing.Protocol`, parameters positional-only because `trains` and `weather` name the first one differently) types `cli.DATASETS`; pyright accepts it. pyright still reports 3 older errors in `cli.py`: the `StrEnum` built from a dict (`Dataset`, `IngestMode`) isn't understood as a type.
+- `common.DatasetModule` (`typing.Protocol`, parameters positional-only because `trains` and `weather` name the first one differently) types `cli.DATASETS`; pyright accepts it. `cli.Dataset` and `cli.IngestMode` are written out as `StrEnum` classes (built from a dict before, which pyright couldn't use as a type); `tests/test_cli.py` checks they match `DATASETS` and `pipeline.INGEST_MODES`.
 - Types: `_Ingester(report: Report)`, `http_client.fetch_json -> dict[str, Any]`, a typed callable in `save_chunks`.
 - Fixed: with `--ingest end` the files cleaned at the end were added after `report.written` was sorted.
 
@@ -156,7 +163,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 [Why](../../NOTES.md#add-a-github-workflow-for-checks-and-a-github-pages-deploy-2026-11-26).
 
-- `.github/workflows/ci.yml`: `uv sync --locked`, `ruff check`, `ruff format --check`, markdownlint, `pytest` on every push and pull request. Actions pinned to exact versions (checkout v7.0.1, setup-uv v10.4.0, uv 0.13.6). GitHub Pages deploy later.
+- `.github/workflows/ci.yml`: `uv sync --locked`, `ruff check`, `ruff format --check`, markdownlint, `pytest` on every push and pull request. Actions pinned to exact versions (checkout v7.0.1, setup-uv v10.4.0, uv 0.13.12 since 2026-12-02). GitHub Pages deploy later.
 
 ## 2026-11-26: documentation layout (user)
 
