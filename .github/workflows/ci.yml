@@ -1,4 +1,5 @@
-# Checks on every push and pull request: lint, formatting, type check, Markdown style and tests.
+# Checks on every push and pull request: lint, formatting, type check, Markdown style, tests
+# and test coverage (at least 90%).
 # Same commands as locally (see README "Checks"); the tests use tiny fixtures, no data.
 name: CI
 
@@ -52,5 +53,6 @@ jobs:
       - name: Markdown lint
         run: uv run pre-commit run markdownlint-cli2 --all-files --show-diff-on-failure
 
-      - name: Tests
-        run: uv run pytest
+      # Coverage settings and the 90% minimum: [tool.coverage] in pyproject.toml
+      - name: Tests with coverage
+        run: uv run pytest --cov

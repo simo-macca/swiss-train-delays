@@ -7,7 +7,7 @@ import pytest
 from samples import TRAINS_SAMPLE, WEATHER_SAMPLE, names
 from typer.testing import CliRunner, Result
 
-from swiss_train_delays import cli, pipeline
+from swiss_train_delays import cli, pipeline, trains
 from swiss_train_delays.common import exclusive_lock
 
 runner = CliRunner()
@@ -165,6 +165,16 @@ def test_download_all_runs_trains_then_weather_and_reports_both(fake_pipeline):
         in result.output
     )
     assert "weather: 0 downloaded, 0 cleaned, 0 already there, 0 not available" in result.output
+
+
+def test_download_prints_the_written_files_and_their_summary(fake_pipeline, tmp_path):
+    cleaned = trains.ingest(TRAINS_SAMPLE, tmp_path / "out")  # a real cleaned file to summarise
+    fake_pipeline.reports["fetch_trains"] = pipeline.Report(written=[cleaned])
+    result = run("download", "trains", "--from", "2026-11-24", "--to", "2026-11-24")
+    assert result.exit_code == 0, result.output
+    assert f"wrote {cleaned}" in result.output
+    assert "share_delayed" in result.output and "trains_sample.parquet" in result.output
+    assert "trains: 0 downloaded, 1 cleaned" in result.output
 
 
 def test_lock_that_cannot_be_created_gives_an_error(fake_pipeline, tmp_path):

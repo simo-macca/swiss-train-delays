@@ -129,15 +129,17 @@ uv run pre-commit install
 
 - **On every commit:** ruff (lint and format), a Markdown style check (markdownlint, which also fixes what it can), some file checks, and a guard that refuses files under `data/`. When a hook changes a file, the commit stops: review the change, add the file again and commit.
 - **On every push:** the tests.
-- **On GitHub:** every push and pull request runs the same checks plus a type check with pyright (`.github/workflows/ci.yml`); there, a fix markdownlint would make fails the run instead of being committed.
+- **On GitHub:** every push and pull request runs the same checks, the type check with pyright and the tests with coverage (`.github/workflows/ci.yml`); there, a fix markdownlint would make fails the run instead of being committed.
 
 All checks by hand:
 
 ```bash
-uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pre-commit run markdownlint-cli2 --all-files && uv run pytest
+uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pre-commit run markdownlint-cli2 --all-files && uv run pytest --cov
 ```
 
 Or all hooks at once: `uv run pre-commit run --all-files`.
+
+Test coverage: `uv run pytest --cov` runs the tests and lists, per module, the lines and branches no test reaches; it fails below 90% (settings in `pyproject.toml`, `[tool.coverage]`). A plain `uv run pytest` skips the measurement. For a browsable report: `uv run pytest --cov --cov-report=html`, then open `htmlcov/index.html`.
 
 ## Status
 

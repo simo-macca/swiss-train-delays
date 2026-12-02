@@ -2,6 +2,14 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-02: test readability and coverage (user)
+
+[Why](../../NOTES.md#2026-12-02-test-readability-and-coverage).
+
+- Shared test code: `tests/samples.py` (paths, days, `write_train_day`, `names`, `warning_messages`), `tests/fakes.py` (`Dirs`, `FakeTrainSource`), fixtures `dirs` and `train_source` in `conftest.py`; `tests/fixtures/README.md` lists what each test journey covers. Concurrency tests use events and a barrier, no `sleep`.
+- New tests for the paths the coverage report showed untested (archive errors, `station_files`, no ETag, range checks, CLI `download weather` / `all`, lock error, weather `--force`, March clock change, forecast time without seconds).
+- pytest-cov 7.1 (coverage 7.18) as a dev dependency; `[tool.coverage]` in `pyproject.toml`: source `swiss_train_delays`, branch coverage, `fail_under = 90`. Not in pytest's `addopts`, so running a subset of the tests never fails on coverage; CI runs `pytest --cov`. Coverage on 2026-12-02: 98%. Left uncovered on purpose: `__main__.py`, `cli.main`, the Windows no-lock path in `common.exclusive_lock`, `http_client.client()` creating the client (tests replace it), the `isinstance(href, str)` skip in `download.daily_files_from_page`.
+
 ## 2026-12-02: type check with pyright (user)
 
 [Why](../../NOTES.md#2026-12-02-type-check-with-pyright).
