@@ -6,10 +6,10 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from samples import TRAINS_SAMPLE, WEATHER_SAMPLE, names
+from samples import TRAINS_SAMPLE, WEATHER_SAMPLE, names, warning_messages
 from typer.testing import CliRunner, Result
 
-from swiss_train_delays import cli, pipeline, trains
+from swiss_train_delays import cli, joined, pipeline, trains, weather
 from swiss_train_delays.common import exclusive_lock
 
 runner = CliRunner()
@@ -55,15 +55,17 @@ def fake_pipeline(monkeypatch) -> FakePipeline:
     return fake
 
 
-def test_all_writes_one_folder_per_dataset(raw_dir, tmp_path):
+def test_all_writes_one_folder_per_dataset_then_joins(raw_dir, tmp_path):
     out = tmp_path / "processed"
     result = run("all", "--raw-dir", raw_dir, "--out-dir", out)
 
     assert result.exit_code == 0, result.output
     assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.parquet")) == [
+        "joined/2026-11-24.parquet",  # joined automatically at the end
         "trains/2026-11-24.parquet",
         "weather/sma_h_recent.parquet",
     ]
+    assert f"joined: 1 days in {out / 'joined'}" in result.output
     assert "share_delayed" in result.output  # the train summary was printed
     # the train day was also kept as a compact staged copy (default data/staged, in tmp_path)
     assert names((tmp_path / "data" / "staged" / "trains").iterdir()) == ["2026-11-24.parquet"]
@@ -197,6 +199,63 @@ def test_download_all_runs_trains_then_weather_and_reports_both(fake_pipeline):
         in result.output
     )
     assert "weather: 0 downloaded, 0 cleaned, 0 already there, 0 not available" in result.output
+
+
+@pytest.mark.parametrize("command", [["all"], ["trains", "--all"]], ids=["all", "trains --all"])
+def test_no_join_skips_the_join(raw_dir, tmp_path, command):
+    out = tmp_path / "processed"
+    result = run(*command, "--raw-dir", raw_dir, "--out-dir", out, "--no-join")
+    assert result.exit_code == 0, result.output
+    assert not (out / "joined").exists() and "joined:" not in result.output
+
+
+def test_cleaning_trains_without_weather_skips_the_join_with_a_warning(raw_dir, tmp_path, caplog):
+    out = tmp_path / "processed"
+    result = run("trains", "--all", "--raw-dir", raw_dir, "--out-dir", out)
+    assert result.exit_code == 0, result.output  # the cleaning itself succeeded
+    assert not (out / "joined").exists()
+    [message] = warning_messages(caplog)
+    assert message.startswith("join skipped: ") and "weather" in message
+
+
+@pytest.mark.parametrize(
+    ("command", "written_by", "joins"),
+    [
+        pytest.param(["download", "trains"], ["fetch_trains"], True, id="trains written: joins"),
+        pytest.param(["download", "weather"], ["fetch_weather"], True, id="weather written"),
+        pytest.param(["download", "all"], ["fetch_weather"], True, id="all, only weather new"),
+        pytest.param(["download", "all"], [], False, id="nothing new: no join"),
+        pytest.param(["download", "trains", "--ingest", "none"], [], False, id="--ingest none"),
+        pytest.param(["download", "trains", "--no-join"], ["fetch_trains"], False, id="--no-join"),
+    ],
+)
+def test_download_joins_only_after_writing_files(
+    fake_pipeline, monkeypatch, tmp_path, command, written_by, joins
+):
+    for name in written_by:  # a report with a written file (the summary needs a real one)
+        dataset, sample = (
+            (trains, TRAINS_SAMPLE) if name == "fetch_trains" else (weather, WEATHER_SAMPLE)
+        )
+        fake_pipeline.reports[name] = pipeline.Report(written=[dataset.ingest(sample, tmp_path)])
+    calls = []
+    monkeypatch.setattr(joined, "join_all", lambda *args, **kwargs: calls.append(args) or [])
+    result = run(*command, "--to", "2025-07-14")
+    assert result.exit_code == 0, result.output
+    assert bool(calls) == joins
+
+
+def test_unexpected_error_in_the_automatic_join_stops_the_command(
+    fake_pipeline, monkeypatch, tmp_path
+):
+    cleaned = trains.ingest(TRAINS_SAMPLE, tmp_path)
+    fake_pipeline.reports["fetch_trains"] = pipeline.Report(written=[cleaned])
+
+    def broken(*args, **kwargs):
+        raise FileNotFoundError("a temporary file vanished while writing")  # not MissingInput
+
+    monkeypatch.setattr(joined, "join_all", broken)
+    result = run("download", "trains", "--to", "2025-07-14")
+    assert result.exit_code != 0 and isinstance(result.exception, FileNotFoundError)
 
 
 def test_download_prints_the_written_files_and_their_summary(fake_pipeline, tmp_path):

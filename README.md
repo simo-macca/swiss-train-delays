@@ -16,11 +16,9 @@ uv sync
 uv run swiss-train-delays download all
 ```
 
-```bash
-uv run swiss-train-delays join
-```
+The first command installs the dependencies and the `swiss-train-delays` command; the second downloads the whole history, cleans it into Parquet and joins every train row with the weather of its hour (19-29 min for the full history on 2026-12-01, mostly download time; faster since days are read from the archive first). Running it again only fetches what is still missing and joins again.
 
-The first command installs the dependencies and the `swiss-train-delays` command; the second downloads the whole history and cleans it into Parquet (19-29 min for the full history on 2026-12-01, mostly download time; faster since days are read from the archive first); the third adds the weather to every train row (about 8 s). Running them again only fetches what is still missing and rebuilds the joined days.
+**For analysis and the model, read only `data/processed/joined/`:** it holds every cleaned train row with its weather. The other folders are the steps that lead to it.
 
 ## How the data flows
 
@@ -43,7 +41,7 @@ flowchart LR
 | `data/processed/trains/<day>.parquet` | Zurich S-Bahn trains, UTC times, delay label | ~0.3 MB per day |
 | `data/raw/weather/ogd-smn_<station>_h_<period>.csv` | hourly values of one station; kept | ~1 MB per station and year |
 | `data/processed/weather/<station>_h_<period>.parquet` | typed parameters with English names and units, UTC interval of each hour | ~0.35 MB per station and year (about a third of the CSV) |
-| `data/processed/joined/<day>.parquet` | every row of the cleaned train day plus `weather_station`, `weather_hour` and the 34 weather parameters of that hour | ~0.4 MB per day |
+| `data/processed/joined/<day>.parquet` | every row of the cleaned train day plus `weather_station`, `weather_hour`, `has_weather` and the 34 weather parameters of that hour; **the table to read** | ~0.4 MB per day |
 
 - **Why a staged layer:** after a new region or label rule, `trains --all` rebuilds every day from it in seconds, without downloading again. Weather has none: its raw files are small and kept.
 - **Terms:** "clean" turns a raw or staged file into the processed Parquet; in the code and in the `--ingest` option the same step is called `ingest`.
@@ -80,6 +78,7 @@ uv run swiss-train-delays download trains --from 2026-10-01 --to 2026-10-31
 | `--force` | off | download again what already exists |
 | `--workers` | 4 | train days downloaded at the same time |
 | `--station` | `sma` | MeteoSwiss station |
+| `--no-join` | off | don't join trains with weather at the end (otherwise done whenever the run wrote cleaned files) |
 | `--raw-dir` / `--staged-dir` / `--out-dir` | `data/raw`, `data/staged`, `data/processed` | root folders; each dataset has its own subfolder |
 
 - **Output:** the result (files written, summary tables, counts) goes to stdout; progress and warnings are logged to stderr with the time, e.g. `21:06:23 WARNING not available: 2026-11-24: ...`. So `> result.txt` keeps only the result.
@@ -108,9 +107,12 @@ uv run swiss-train-delays weather data/raw/weather/ogd-smn_sma_h_recent.csv
 
 - **Summary:** each run prints a table per dataset. Trains, per day: rows, journeys, stations, labelled arrivals, share delayed, rows in a clock-change hour, implausible delays. Weather, per file: rows, first and last hour, missing hours, empty parameters.
 - **One file at a time:** memory use stays that of one file. The run stops at the first file that fails; files already written stay.
-- **Options:** `--raw-dir` (only with `--all` and `all`), `--staged-dir` and `--out-dir`, as for `download`. Other files in these folders are skipped.
+- **Then joined:** like `download`, each of these commands joins trains with weather at the end; `--no-join` skips it.
+- **Options:** `--raw-dir` (only with `--all` and `all`), `--staged-dir`, `--out-dir` and `--no-join`, as for `download`. Other files in these folders are skipped.
 
 ### Join trains with weather
+
+`download` and the clean commands join automatically at the end whenever they wrote cleaned files (`--no-join` skips it). On its own, e.g. after choosing another station or to rebuild offline:
 
 ```bash
 uv run swiss-train-delays join
@@ -119,8 +121,9 @@ uv run swiss-train-delays join
 - **What:** every cleaned train day in `data/processed/trains/` gets the weather of each row's hour from `data/processed/weather/`, written to `data/processed/joined/<day>.parquet`. The train rows stay exactly as they are, in the same order; the weather columns are added at the end.
 - **Which hour:** the scheduled arrival, or the scheduled departure at the first stop of a journey (it has no arrival). The scheduled time, because a prediction made in advance only knows that one.
 - **Which station:** `--station` (default `SMA`, Zürich / Fluntern) for every row; its hourly files must be downloaded (`download weather --station ...`). The code takes the station from a rule, so a regional summary of several stations or the nearest station per stop can be added later without changing the join.
-- **Empty weather:** rows without a scheduled time (clock-change hours) and rows whose hour MeteoSwiss hasn't published yet (the last hours before a run). The summary counts both per day (`without_time`, `weather_missing`); a later run fills the second.
-- **Rebuilt every time:** all days are joined again on each run (about 8 s), because the current-year weather file changes daily. Options: `--station`, `--out-dir` (reads its `trains/` and `weather/`, writes `joined/`).
+- **Empty weather:** `has_weather` is true when the row got at least one weather value; an hour the station sent with every value empty counts as no weather. It is false for rows without a scheduled time (clock-change hours, never joinable), hours after the station's last published hour (the last hours before a run; a later run fills them) and gaps in the station's history (never filled). These rows stay in the file with empty weather columns, so `joined` keeps every train row; filter with `has_weather`. The summary counts them per day (`without_time`, `weather_missing`), and each run logs the days concerned by cause, e.g. `2026-12-04: 513 rows wait for weather not published yet`.
+- **Rebuilt every time:** all days are joined again on each run (about 8 s), because the current-year weather file changes daily; nothing can be out of date after a run, so there is no "is this day stale?" check. Joined days whose train day was deleted are removed. Options: `--station`, `--out-dir` (reads its `trains/` and `weather/`, writes `joined/`). The automatic join uses the default station, SMA.
+- **Why keep all three layers:** `processed/weather` holds every hour and station (also those no train uses) and is the input of every re-join; `processed/trains` makes a re-join with another station take seconds and lets the join be checked against its input (rows in = rows out). Together they add about 150 MB.
 
 ### API key (optional)
 

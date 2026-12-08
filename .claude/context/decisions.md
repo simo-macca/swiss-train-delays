@@ -2,6 +2,15 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-08: automatic join, has_weather, full rebuild (user)
+
+[Why](../../NOTES.md#2026-12-08-join-automatically-rebuild-everything-keep-all-layers).
+
+- `cli._join_after(out_dir)` runs `joined.join_all` with the default rule after `download` (only if a report wrote files), `all`, `trains` and `weather`; `--no-join` (`cli.NoJoin`) skips it. A missing input (`joined.MissingInput`, a `FileNotFoundError` raised by `join_all` before anything is written: no cleaned trains, no weather, or no weather of a station the rule lists) logs `join skipped: ...` as a WARNING there and the command still succeeds; any other error, also a file error during the join, stops the command. The `join` command fails with exit code 2 on `MissingInput` and on the `ValueError` `join_day` raises when a rule gives rows a station without weather. The automatic join always uses `joined.DEFAULT_STATION`.
+- `has_weather`: `any_horizontal(parameters.is_not_null())` in `hourly_weather` (an hour with every value empty is no weather), `fill_null(False)` after the left join; placed after `weather_hour`. `summary` counts from it.
+- `joined._log_days_without_weather`: per written day, INFO by cause, using each station's last hour with weather (`_last_hours`): `<day>: N rows wait for weather not published yet` (after that hour), `<day>: N rows have no weather for their hour (a gap)` (at or before it, e.g. a gap or before the history starts), `<day>: N rows have no weather station` (a rule left the station null).
+- No incremental join: every run rebuilds all days (~8 s for 510).
+
 ## 2026-12-08: weather join (user, ROADMAP step 4)
 
 [Why](../../NOTES.md#2026-12-08-weather-join-with-one-station-in-polars).

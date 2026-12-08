@@ -1,6 +1,7 @@
+import logging
 import shutil
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -40,7 +41,11 @@ def test_every_train_row_stays_once_in_order_with_the_weather_added(processed):
     train_day = pl.read_parquet(processed / "trains" / "2026-11-24.parquet")
     df = join_sample(processed)
     assert df.select(train_day.columns).equals(train_day)  # nothing lost, nothing duplicated
-    assert df.columns[train_day.width :] == [*joined.KEY_COLUMNS, *joined.PARAMETER_COLUMNS]
+    assert df.columns[train_day.width :] == [
+        *joined.KEY_COLUMNS,
+        "has_weather",
+        *joined.PARAMETER_COLUMNS,
+    ]
     assert df.schema["weather_hour"] == pl.Datetime("us", "UTC")
 
 
@@ -92,6 +97,60 @@ def test_rows_without_time_or_published_weather_keep_empty_weather(processed):
     assert dst["weather_hour"].null_count() == 2 and dst["air_temp_2m_mean_c"].null_count() == 2
     late = journey(df, "test:s-midnight")  # 23:10 UTC: no weather in the sample for that hour
     assert late["weather_hour"].null_count() == 0 and late["air_temp_2m_mean_c"].null_count() == 2
+
+
+def test_has_weather_marks_the_rows_that_found_their_weather(processed):
+    df = join_sample(processed)
+    assert df["has_weather"].sum() == 12
+    assert df.filter(pl.col("has_weather"))["air_temp_2m_mean_c"].null_count() == 0
+    assert set(df.filter(~pl.col("has_weather"))["journey_id"]) == {
+        "test:s-dst",  # no scheduled time
+        "test:s-midnight",  # 23:10 UTC, outside the weather sample
+        "test:sn1",  # 21.11, outside the weather sample
+    }
+
+
+def test_hour_with_only_empty_values_counts_as_no_weather(processed):
+    # the station sent its 06:00 UTC row with every parameter empty (an outage)
+    outage = clean_weather().with_columns(
+        [
+            pl.when(pl.col("interval_start") == at(6, 0)).then(None).otherwise(pl.col(c)).alias(c)
+            for c in joined.PARAMETER_COLUMNS
+        ]
+    )
+    outage.write_parquet(processed / "weather" / "sma_h_recent.parquet")
+    df = join_sample(processed)
+    s12 = journey(df, "test:s12")  # 06:01-06:55 UTC
+    assert s12["has_weather"].to_list() == [False] * 6
+    assert joined.summary([processed / "joined" / "2026-11-24.parquet"])["with_weather"][0] == 6
+
+
+def test_days_still_waiting_for_weather_are_logged(processed, caplog):
+    caplog.set_level(logging.INFO, logger="swiss_train_delays")
+    join_sample(processed)
+    assert caplog.messages == [
+        "2026-11-24: 2 rows wait for weather not published yet",  # s-midnight, after 08:00 UTC
+        "2026-11-24: 2 rows have no weather for their hour (a gap)",  # sn1, before the weather
+    ]
+
+
+def test_day_with_all_its_weather_logs_nothing(processed, caplog):
+    # SMA's first weather row repeated for every hour of 20-26.11: every timed row finds weather
+    hours = pl.datetime_range(
+        at(0, 0) - timedelta(days=4), at(0, 0) + timedelta(days=2), "1h", eager=True
+    )
+    every_hour = (
+        clean_weather()
+        .head(1)
+        .drop("interval_start", "interval_end")
+        .join(pl.DataFrame({"interval_start": hours}), how="cross")
+        .with_columns(interval_end=pl.col("interval_start") + timedelta(hours=1))
+    )
+    every_hour.write_parquet(processed / "weather" / "sma_h_recent.parquet")
+    caplog.set_level(logging.INFO, logger="swiss_train_delays")
+    df = join_sample(processed)
+    assert df["has_weather"].sum() == 16  # all but the 2 rows without a scheduled time
+    assert not [m for m in caplog.messages if "wait for weather" in m or "no weather" in m]
 
 
 def test_summary_counts_rows_with_and_without_weather(processed):
@@ -160,11 +219,13 @@ def test_rule_that_assigns_a_station_without_weather_is_an_error(processed):
             )
             return rows.with_columns(weather_station=station)
 
-    with pytest.raises(FileNotFoundError, match="no hourly weather for station XYZ"):
+    with pytest.raises(ValueError, match="no hourly weather for station XYZ"):
         join_sample(processed, ForgetfulRule())
 
 
-def test_row_without_a_station_gets_empty_weather(processed):
+def test_row_without_a_station_gets_empty_weather(processed, caplog):
+    caplog.set_level(logging.INFO, logger="swiss_train_delays")
+
     class PartialTable:  # like option C with a stop missing from its table
         @property
         def stations(self) -> list[str]:
@@ -182,10 +243,16 @@ def test_row_without_a_station_gets_empty_weather(processed):
     assert hb["air_temp_2m_mean_c"].to_list() == [None]
     summary = joined.summary([path]).row(0, named=True)
     assert (summary["with_weather"], summary["weather_missing"]) == (10, 6)  # 2 HB rows moved
+    # HB on s12, s-rules and sn1 have no station; s-midnight waits; sn1's Winterthur is a gap
+    assert caplog.messages == [
+        "2026-11-24: 2 rows wait for weather not published yet",
+        "2026-11-24: 1 rows have no weather for their hour (a gap)",
+        "2026-11-24: 3 rows have no weather station",
+    ]
 
 
 def test_missing_station_weather_is_an_error(processed):
-    with pytest.raises(FileNotFoundError, match="no hourly weather for station XYZ"):
+    with pytest.raises(joined.MissingInput, match="no hourly weather for station XYZ"):
         join_sample(processed, joined.SingleStation("xyz"))
 
 
@@ -195,7 +262,7 @@ def test_station_name_is_case_insensitive(processed):
 
 
 def test_join_all_needs_cleaned_train_days(tmp_path):
-    with pytest.raises(FileNotFoundError, match="trains"):
+    with pytest.raises(joined.MissingInput, match="trains"):
         joined.join_all(tmp_path / "trains", tmp_path / "weather", tmp_path / "joined")
 
 
