@@ -7,12 +7,15 @@
     uv run swiss-train-delays trains --all
     uv run swiss-train-delays weather --all
     uv run swiss-train-delays all
+    uv run swiss-train-delays join
 
 `download` fetches the files (download.py) and by default cleans each one right after it arrives
 (`--ingest each`; or `end`, `none`; see pipeline.py). The other commands only clean files that
 are already on disk: raw files in <raw-dir>/<dataset>/ and the staged train copies in
 <staged-dir>/trains/; the output goes to <out-dir>/<dataset>/. Each run prints a summary table
-per dataset. Settings such as OTD_CKAN_KEY come from the shell or a local .env (settings.py).
+per dataset. `join` adds the weather of each train row's hour to every cleaned train day
+(<out-dir>/joined/; see joined.py). Settings such as OTD_CKAN_KEY come from the shell or a
+local .env (settings.py).
 
 Output: the result (files written, summary tables, counts) goes to stdout; progress and
 warnings are logged to stderr with the time (see _setup_logging); errors stop with exit code 2.
@@ -28,7 +31,7 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from swiss_train_delays import pipeline, trains, weather
+from swiss_train_delays import joined, pipeline, trains, weather
 from swiss_train_delays.common import (
     PROCESSED_DIR,
     RAW_DIR,
@@ -40,6 +43,7 @@ from swiss_train_delays.common import (
 )
 from swiss_train_delays.download import FIRST_V2_DAY
 
+logger = logging.getLogger(__name__)
 PACKAGE_LOGGER = "swiss_train_delays"  # parent of every module logger of the package
 LOCK_FILE = ".run.lock"  # in --raw-dir: one run at a time (download or clean) per data folder
 
@@ -82,6 +86,14 @@ StagedDir = Annotated[
     Path, typer.Option(help="Compact copies of the train files; one subfolder per dataset.")
 ]
 OutDir = Annotated[Path, typer.Option(help="Output root; one subfolder per dataset.")]
+NoJoin = Annotated[
+    bool,
+    typer.Option(
+        "--no-join",
+        help="Don't join trains with weather afterwards (otherwise done with station SMA when "
+        "files were written; other stations: the join command).",
+    ),
+]
 
 
 @app.callback()
@@ -135,8 +147,11 @@ def _one_run_at_a_time(raw_dir: Path) -> Iterator[None]:
         yield
 
 
-def _clean(name: str, csv: Path | None, raw_dir: Path, staged_dir: Path, out_dir: Path) -> None:
-    """Clean one file (csv) or all files of one dataset, print what was written and the summary."""
+def _clean(
+    name: str, csv: Path | None, raw_dir: Path, staged_dir: Path, out_dir: Path
+) -> list[Path]:
+    """Clean one file (csv) or all files of one dataset, print what was written and the summary;
+    returns the files written."""
     dataset = DATASETS[name]
     try:
         if csv is None:
@@ -148,6 +163,22 @@ def _clean(name: str, csv: Path | None, raw_dir: Path, staged_dir: Path, out_dir
     for out_path in out_paths:
         typer.echo(f"wrote {out_path}")
     print_table(dataset.summary(out_paths))
+    return out_paths
+
+
+def _join_after(out_dir: Path) -> None:
+    """Join trains with weather after a run that wrote cleaned files, with the default station.
+
+    A missing input (no cleaned trains, or no weather of that station yet) is not an error of
+    the run that just succeeded: it is logged as a warning and the join is skipped. Any other
+    error (also a file error during the join) stops the command.
+    """
+    try:
+        written = joined.join_all(out_dir / "trains", out_dir / "weather", out_dir / "joined")
+    except joined.MissingInput as e:
+        logger.warning("join skipped: %s", e)
+        return
+    typer.echo(f"joined: {len(written)} days in {out_dir / 'joined'}")
 
 
 def _add_clean_command(name: str) -> None:
@@ -160,31 +191,65 @@ def _add_clean_command(name: str) -> None:
         raw_dir: RawDir = RAW_DIR,
         staged_dir: StagedDir = STAGED_DIR,
         out_dir: OutDir = PROCESSED_DIR,
+        no_join: NoJoin = False,
     ) -> None:
         if (csv is None) == (not all_files):
             _fail("give either one CSV file or --all")
         if csv is not None and raw_dir != RAW_DIR:
             _fail("--raw-dir only works with --all or the all command")
         with _one_run_at_a_time(raw_dir):
-            _clean(name, csv, raw_dir, staged_dir, out_dir)
+            written = _clean(name, csv, raw_dir, staged_dir, out_dir)
+            if written and not no_join:
+                _join_after(out_dir)
 
-    app.command(name, help=f"Clean {name} files into Parquet.")(command)
+    app.command(name, help=f"Clean {name} files into Parquet, then join trains with weather.")(
+        command
+    )
 
 
 for _name in DATASETS:
     _add_clean_command(_name)
 
 
-@app.command("all", help="Clean every file of every dataset under --raw-dir.")
+@app.command("all", help="Clean every file of every dataset under --raw-dir, then join them.")
 def clean_all(
-    raw_dir: RawDir = RAW_DIR, staged_dir: StagedDir = STAGED_DIR, out_dir: OutDir = PROCESSED_DIR
+    raw_dir: RawDir = RAW_DIR,
+    staged_dir: StagedDir = STAGED_DIR,
+    out_dir: OutDir = PROCESSED_DIR,
+    no_join: NoJoin = False,
 ) -> None:
     with _one_run_at_a_time(raw_dir):
-        for name in DATASETS:
-            _clean(name, None, raw_dir, staged_dir, out_dir)
+        written = [p for name in DATASETS for p in _clean(name, None, raw_dir, staged_dir, out_dir)]
+        if written and not no_join:
+            _join_after(out_dir)
 
 
-@app.command(help="Download raw files, then clean them.")
+@app.command(help="Add the weather of each train row's hour to every cleaned train day.")
+def join(
+    station: Annotated[
+        str, typer.Option(help="MeteoSwiss station whose weather every train row gets.")
+    ] = joined.DEFAULT_STATION,
+    out_dir: Annotated[
+        Path,
+        typer.Option(help="Output root: reads its trains/ and weather/, writes joined/."),
+    ] = PROCESSED_DIR,
+) -> None:
+    with _one_run_at_a_time(RAW_DIR):  # same lock as download and clean: they write out_dir
+        try:
+            written = joined.join_all(
+                out_dir / "trains",
+                out_dir / "weather",
+                out_dir / "joined",
+                joined.SingleStation(station),
+            )
+        except (joined.MissingInput, ValueError) as e:  # an input missing, a station without data
+            _fail(str(e))
+    for out_path in written:
+        typer.echo(f"wrote {out_path}")
+    print_table(joined.summary(written))
+
+
+@app.command(help="Download raw files, clean them, then join trains with weather.")
 def download(
     dataset: Annotated[Dataset, typer.Argument(help="What to download.")],
     start: Annotated[
@@ -224,12 +289,14 @@ def download(
     raw_dir: RawDir = RAW_DIR,
     staged_dir: StagedDir = STAGED_DIR,
     out_dir: OutDir = PROCESSED_DIR,
+    no_join: NoJoin = False,
 ) -> None:
     first = start.date()
     last = end.date() if end else date.today() - timedelta(days=1)
     if last < first:
         _fail(f"--to ({last}) is before --from ({first})")
     with _one_run_at_a_time(raw_dir):
+        cleaned = False  # join only when this run wrote cleaned files
         for name in DATASETS if dataset == "all" else [dataset.value]:
             if name == "trains":
                 report = pipeline.fetch_trains(
@@ -253,6 +320,9 @@ def download(
                     force=force,
                 )
             _print_report(name, report)
+            cleaned = cleaned or bool(report.written)
+        if cleaned and not no_join:
+            _join_after(out_dir)
 
 
 def _print_report(name: str, report: pipeline.Report) -> None:

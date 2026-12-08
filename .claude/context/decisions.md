@@ -2,6 +2,25 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-08: automatic join, has_weather, full rebuild (user)
+
+[Why](../../NOTES.md#2026-12-08-join-automatically-rebuild-everything-keep-all-layers).
+
+- `cli._join_after(out_dir)` runs `joined.join_all` with the default rule after `download` (only if a report wrote files), `all`, `trains` and `weather`; `--no-join` (`cli.NoJoin`) skips it. A missing input (`joined.MissingInput`, a `FileNotFoundError` raised by `join_all` before anything is written: no cleaned trains, no weather, or no weather of a station the rule lists) logs `join skipped: ...` as a WARNING there and the command still succeeds; any other error, also a file error during the join, stops the command. The `join` command fails with exit code 2 on `MissingInput` and on the `ValueError` `join_day` raises when a rule gives rows a station without weather. The automatic join always uses `joined.DEFAULT_STATION`.
+- `has_weather`: `any_horizontal(parameters.is_not_null())` in `hourly_weather` (an hour with every value empty is no weather), `fill_null(False)` after the left join; placed after `weather_hour`. `summary` counts from it.
+- `joined._log_days_without_weather`: per written day, INFO by cause, using each station's last hour with weather (`_last_hours`): `<day>: N rows wait for weather not published yet` (after that hour), `<day>: N rows have no weather for their hour (a gap)` (at or before it, e.g. a gap or before the history starts), `<day>: N rows have no weather station` (a rule left the station null).
+- No incremental join: every run rebuilds all days (~8 s for 510).
+
+## 2026-12-08: weather join (user, ROADMAP step 4)
+
+[Why](../../NOTES.md#2026-12-08-weather-join-with-one-station-in-polars).
+
+- `joined.py`: `weather_hour = coalesce(arr_scheduled, dep_scheduled).dt.truncate("1h")` (UTC); the weather hours are whole hours, so `interval_start <= t < interval_end` is the equality `weather_hour = interval_start`. Left join on (`weather_station`, `weather_hour`) with `validate="m:1"` and `maintain_order="left"`: every train row once, in order.
+- `StationRule` (Protocol: `stations`, `assign` adds `weather_station`); `SingleStation("SMA")` is option A. Option B would be a rule plus a weather step that builds a pseudo-station from several stations; option C a rule with a stop->station table (needs stop coordinates, a new source). `tests/test_joined.py` has a per-stop rule to prove the join takes any rule.
+- `hourly_weather` reads every `<station>_h_<period>.parquet`; where two files cover the same hour, the `recent` file wins (`_priority`, then `unique(keep="first")`). It keeps every station that has weather, not only the rule's `stations`: a rule may assign a default station it forgets to list. A station without any weather is a `FileNotFoundError` (CLI: exit code 2), checked for the rule's `stations` before anything is written and, per day, for every station `assign` actually gave a row (otherwise those rows would silently get empty weather). A row the rule leaves without a station (null, e.g. option C for a stop missing from its table) gets empty weather and counts under `weather_missing`.
+- `swiss-train-delays join [--station] [--out-dir]`: reads `<out-dir>/trains` and `<out-dir>/weather`, writes `<out-dir>/joined`, under the default run lock (`data/raw/.run.lock`, as download and clean with the default `--raw-dir`; runs with another `--raw-dir` don't block it, which is harmless because each file is replaced in one step); rebuilds every day (~8 s for 510 days) and removes joined days whose train day is gone. Not part of `download` or `all` (yet).
+- `joined.summary`: per day `rows`, `with_weather`, `without_time`, `weather_missing`, `stations`.
+
 ## 2026-12-08: open questions 1 and 2 closed, join time, no automatic update (user)
 
 [Why](../../NOTES.md#2026-12-08-stop-key-and-forecast-times-open-questions-1-and-2-closed).
