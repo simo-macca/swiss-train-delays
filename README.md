@@ -164,6 +164,18 @@ Or all hooks at once: `uv run pre-commit run --all-files`.
 
 Test coverage: `uv run pytest --cov` runs the tests and lists, per module, the lines and branches no test reaches; it fails below 90% (settings in `pyproject.toml`, `[tool.coverage]`). A plain `uv run pytest` skips the measurement. For a browsable report: `uv run pytest --cov --cov-report=html`, then open `htmlcov/index.html`.
 
+Mutation testing checks how good the tests are, not only how much they run: it makes small deliberate bugs in `src/` (e.g. `<` instead of `<=`) and runs the tests against each one. A bug no test notices ("survived") points at a weak test or a missing corner case. It takes about 50 minutes, so it is run by hand now and then (before merging a big change, after writing many tests), not in CI or the hooks; settings in `pyproject.toml` (`[tool.mutmut]`), its working folder `mutants/` is git-ignored.
+
+```bash
+uv run mutmut run
+```
+
+```bash
+uv run mutmut results
+```
+
+`uv run mutmut browse` shows each surviving bug next to the code. Not every survivor needs a test: some change nothing that matters (e.g. an HTTP header name in another case, which HTTP ignores); the last run's judgements are in `.claude/context/decisions.md` (2026-12-08, test audit).
+
 ## Status
 
 | Phase | Status | Details |

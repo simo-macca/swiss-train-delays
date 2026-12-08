@@ -2,6 +2,12 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-08: mutation testing setup (user)
+
+[Why](../../NOTES.md#2026-12-08-mutation-testing-in-the-project-run-by-hand).
+
+- mutmut 3.10 as a dev dependency; `[tool.mutmut]`: `source_paths = ["src/swiss_train_delays/"]`, `pytest_add_cli_args_test_selection = ["tests/"]` (the 3.10 names; `paths_to_mutate` / `tests_dir` are deprecated), `pytest_add_cli_args = ["-p", "no:cacheprovider", "-q"]`. `mutants/` git-ignored. Not in CI, pre-commit or pre-push. Not run after the setup (the user runs it); the last run (in a copy of the project) is described in the next entry.
+
 ## 2026-12-08: test audit
 
 [Why](../../NOTES.md#2026-12-08-test-audit-two-gaps-fixed-tests-checked-against-deliberate-bugs).
