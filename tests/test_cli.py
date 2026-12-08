@@ -81,6 +81,22 @@ def test_trains_all_rebuilds_from_the_staged_layer_without_raw_files(raw_dir, tm
     assert (out / "trains" / "2026-11-24.parquet").exists()
 
 
+def test_join_adds_the_weather_and_prints_the_summary(raw_dir, tmp_path):
+    out = tmp_path / "processed"
+    assert run("all", "--raw-dir", raw_dir, "--out-dir", out).exit_code == 0
+    result = run("join", "--out-dir", out)
+    assert result.exit_code == 0, result.output
+    assert names((out / "joined").iterdir()) == ["2026-11-24.parquet"]
+    assert "with_weather" in result.output and "SMA" in result.output
+
+
+def test_join_with_a_station_not_downloaded_gives_an_error(raw_dir, tmp_path):
+    out = tmp_path / "processed"
+    assert run("all", "--raw-dir", raw_dir, "--out-dir", out).exit_code == 0
+    result = run("join", "--station", "XYZ", "--out-dir", out)
+    assert result.exit_code == 2 and "no hourly weather for station XYZ" in result.output
+
+
 def test_one_dataset_one_file(raw_dir, tmp_path):
     out = tmp_path / "processed"
     result = run("weather", raw_dir / "weather" / "ogd-smn_sma_h_recent.csv", "--out-dir", out)

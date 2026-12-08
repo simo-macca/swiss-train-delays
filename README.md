@@ -2,7 +2,7 @@
 
 Personal portfolio project: predicting train delays in the Zurich S-Bahn area from Swiss open data (actual train times plus weather).
 
-**Stage:** the data pipeline is done: Zurich S-Bahn trains since 13.07.2025 (the first IstDaten v2 day) and the hourly weather since 2020 are downloaded and cleaned, up to the last run of `download all`. Next: join trains with weather ([`ROADMAP.md`](ROADMAP.md), step 4). No model yet.
+**Stage:** the data pipeline is done: Zurich S-Bahn trains since 13.07.2025 (the first IstDaten v2 day) and the hourly weather since 2020 are downloaded, cleaned and joined (each train row with the weather of its hour), up to the last run. Next: explore with the real volume ([`ROADMAP.md`](ROADMAP.md), step 5). No model yet.
 
 ## Quick start
 
@@ -16,7 +16,11 @@ uv sync
 uv run swiss-train-delays download all
 ```
 
-The first command installs the dependencies and the `swiss-train-delays` command; the second downloads the whole history and cleans it into Parquet (19-29 min for the full history on 2026-12-01, mostly download time; faster since days are read from the archive first). Running it again only fetches what is still missing.
+```bash
+uv run swiss-train-delays join
+```
+
+The first command installs the dependencies and the `swiss-train-delays` command; the second downloads the whole history and cleans it into Parquet (19-29 min for the full history on 2026-12-01, mostly download time; faster since days are read from the archive first); the third adds the weather to every train row (about 8 s). Running them again only fetches what is still missing and rebuilds the joined days.
 
 ## How the data flows
 
@@ -28,6 +32,8 @@ flowchart LR
     rawT["data/raw/trains<br/>daily CSV, deleted once cleaned"] -- stage --> staged["data/staged/trains<br/>all train rows, as text"]
     staged -- clean --> procT["data/processed/trains<br/>Zurich S-Bahn, typed, labelled"]
     rawW["data/raw/weather<br/>hourly station CSV"] -- clean --> procW["data/processed/weather<br/>typed, English names, UTC"]
+    procT -- join --> joinedJ["data/processed/joined<br/>train rows + weather of their hour"]
+    procW -- join --> joinedJ
 ```
 
 | Layer | Content | Size |
@@ -37,6 +43,7 @@ flowchart LR
 | `data/processed/trains/<day>.parquet` | Zurich S-Bahn trains, UTC times, delay label | ~0.3 MB per day |
 | `data/raw/weather/ogd-smn_<station>_h_<period>.csv` | hourly values of one station; kept | ~1 MB per station and year |
 | `data/processed/weather/<station>_h_<period>.parquet` | typed parameters with English names and units, UTC interval of each hour | ~0.35 MB per station and year (about a third of the CSV) |
+| `data/processed/joined/<day>.parquet` | every row of the cleaned train day plus `weather_station`, `weather_hour` and the 34 weather parameters of that hour | ~0.4 MB per day |
 
 - **Why a staged layer:** after a new region or label rule, `trains --all` rebuilds every day from it in seconds, without downloading again. Weather has none: its raw files are small and kept.
 - **Terms:** "clean" turns a raw or staged file into the processed Parquet; in the code and in the `--ingest` option the same step is called `ingest`.
@@ -103,6 +110,18 @@ uv run swiss-train-delays weather data/raw/weather/ogd-smn_sma_h_recent.csv
 - **One file at a time:** memory use stays that of one file. The run stops at the first file that fails; files already written stay.
 - **Options:** `--raw-dir` (only with `--all` and `all`), `--staged-dir` and `--out-dir`, as for `download`. Other files in these folders are skipped.
 
+### Join trains with weather
+
+```bash
+uv run swiss-train-delays join
+```
+
+- **What:** every cleaned train day in `data/processed/trains/` gets the weather of each row's hour from `data/processed/weather/`, written to `data/processed/joined/<day>.parquet`. The train rows stay exactly as they are, in the same order; the weather columns are added at the end.
+- **Which hour:** the scheduled arrival, or the scheduled departure at the first stop of a journey (it has no arrival). The scheduled time, because a prediction made in advance only knows that one.
+- **Which station:** `--station` (default `SMA`, Zürich / Fluntern) for every row; its hourly files must be downloaded (`download weather --station ...`). The code takes the station from a rule, so a regional summary of several stations or the nearest station per stop can be added later without changing the join.
+- **Empty weather:** rows without a scheduled time (clock-change hours) and rows whose hour MeteoSwiss hasn't published yet (the last hours before a run). The summary counts both per day (`without_time`, `weather_missing`); a later run fills the second.
+- **Rebuilt every time:** all days are joined again on each run (about 8 s), because the current-year weather file changes daily. Options: `--station`, `--out-dir` (reads its `trains/` and `weather/`, writes `joined/`).
+
 ### API key (optional)
 
 Without a key everything works: the daily files are found through the links on the dataset page. With a key their list comes from the CKAN API, which returns JSON instead of a web page. To get and use one:
@@ -149,7 +168,7 @@ Test coverage: `uv run pytest --cov` runs the tests and lists, per module, the l
 | Setup: uv, ruff, pytest, pre-commit, CI | done | `pyproject.toml`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml` |
 | Data: first look, region, time zone and label rules | done | [`docs/files/`](docs/files/), [`NOTES.md`](NOTES.md) |
 | Pipeline: download and clean both datasets, staged layer, one command | done | `src/swiss_train_delays/` |
-| Join trains with weather | next | [`ROADMAP.md`](ROADMAP.md), step 4 |
+| Join trains with weather | done | `src/swiss_train_delays/joined.py` |
 | Explore, define the prediction problem, model | not started | [`ROADMAP.md`](ROADMAP.md), steps 5-7 |
 | Planned timetable, presentation (GitHub Pages) | later | [`ROADMAP.md`](ROADMAP.md), step 8; [`docs/api/gtfs-realtime.md`](docs/api/gtfs-realtime.md) |
 
@@ -165,6 +184,7 @@ src/swiss_train_delays/
   weather.py      clean hourly weather files
   common.py       shared helpers: folders, writing Parquet, run lock
   settings.py     API key from the shell or .env
+  joined.py       train rows + weather of their hour
 tests/            pytest tests with tiny hand-made fixtures
 docs/             data sources, APIs and file types
 data/             raw/, staged/, processed/ (git-ignored)

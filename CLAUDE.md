@@ -1,6 +1,6 @@
 # swiss-train-delays
 
-Personal portfolio project: predict train delays in the Zurich S-Bahn area from Swiss open data (opentransportdata.swiss actual data "IstDaten" plus MeteoSwiss weather). Python 3.14, Polars and DuckDB, managed with uv (versions: see `pyproject.toml`). Current stage: the data pipeline is done (download and clean of both datasets, full history since 2025-07-13); next is joining trains with weather (`ROADMAP.md` step 4); no model, database or dashboard yet.
+Personal portfolio project: predict train delays in the Zurich S-Bahn area from Swiss open data (opentransportdata.swiss actual data "IstDaten" plus MeteoSwiss weather). Python 3.14, Polars and DuckDB, managed with uv (versions: see `pyproject.toml`). Current stage: the data pipeline is done (download and clean of both datasets, full history since 2025-07-13) and every train row is joined with the weather of its hour (`ROADMAP.md` step 4); next is exploring with the real volume (step 5); no model, database or dashboard yet.
 
 - Architecture and folder map: `.claude/context/overview.md`
 - Decisions and why, open questions, answers to my questions: `NOTES.md` (newest first, with an index)
@@ -19,6 +19,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - `uv run ruff format .`: formatter, only at the end before pushing (the `ruff-format` hook also formats the staged files on each commit)
 - `uv run swiss-train-delays download {trains|weather|all} [--from YYYY-MM-DD] [--to ...] [--keep-raw]` (`--from` defaults to 2025-07-13, the first v2 day): downloads the raw files and cleans each one right after it arrives; train CSVs are deleted once cleaned unless `--keep-raw` (network; uses `OTD_CKAN_KEY` if set)
 - `uv run swiss-train-delays -v ...`: the same commands with debug messages (`-v` goes before the command)
+- `uv run swiss-train-delays join [--station SMA]`: every cleaned train day plus the weather of each row's hour, to `data/processed/joined/<day>.parquet` (rebuilds all days, ~8 s)
 - `uv run swiss-train-delays {trains|weather} <csv>`, `... {trains|weather} --all` or `... all`: raw files in `data/raw/trains/` and `data/raw/weather/` to Parquet in `data/processed/trains/` and `data/processed/weather/`
 
 ## Must not break
@@ -27,7 +28,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - Never commit anything under `data/`; never load a full IstDaten CSV (~660 MB) eagerly or into pandas. Use Polars lazy scans or DuckDB.
 - Tests use tiny hand-made fixtures in `tests/fixtures/`, never the real files, and never the network: `tests/conftest.py` makes every real request fail, and HTTP tests use its `server` fixture, an `httpx.MockTransport` fake server behind `http_client._client`.
 - Data questions (region filter, time zones, ID formats) are the user's decisions: record them in `NOTES.md` and ask, don't guess.
-- Raw files go to `data/raw/<dataset>/`, the compact train copies to `data/staged/trains/`, output to `data/processed/<dataset>/` (`trains`, `weather`). Rebuild the output from `data/staged/` rather than downloading again.
+- Raw files go to `data/raw/<dataset>/`, the compact train copies to `data/staged/trains/`, output to `data/processed/<dataset>/` (`trains`, `weather`), the join to `data/processed/joined/`. Rebuild the output from `data/staged/` rather than downloading again.
 - Tests run inside their own temporary folder (`tests/conftest.py`), so relative default paths never touch the real `data/`.
 - A new type of data file (not every new download) gets a generic description in `docs/files/`.
 - Markdown: one paragraph or list item per line; break a line only where the structure needs it, never because of a length limit.

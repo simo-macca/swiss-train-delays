@@ -1,0 +1,225 @@
+import shutil
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+import polars as pl
+import pytest
+from samples import TRAINS_SAMPLE, WEATHER_SAMPLE, names
+
+from swiss_train_delays import joined, trains, weather
+
+# The weather sample covers 24.11.2026 06:00-09:00 UTC (stamps 07:00, 08:00, 09:00, end of the
+# hour). Train sample (tests/fixtures/README.md): s12 runs 06:01-06:55 UTC, s-rules 07:00-07:15
+# UTC, so both have weather; s-midnight (23:10 UTC) and sn1 (21.11) have none; s-dst has no time.
+
+
+@pytest.fixture
+def processed(tmp_path: Path) -> Path:
+    """Like data/processed: the cleaned train sample as one day, the cleaned weather sample."""
+    out = tmp_path / "processed"
+    cleaned = trains.ingest(TRAINS_SAMPLE, out / "trains")
+    cleaned.rename(cleaned.with_name("2026-11-24.parquet"))
+    raw = Path(shutil.copy(WEATHER_SAMPLE, tmp_path / "ogd-smn_sma_h_recent.csv"))
+    weather.ingest(raw, out / "weather")  # -> sma_h_recent.parquet, as a real download
+    return out
+
+
+def join_sample(processed: Path, rule: joined.StationRule | None = None) -> pl.DataFrame:
+    [path] = joined.join_all(
+        processed / "trains", processed / "weather", processed / "joined", rule
+    )
+    return pl.read_parquet(path)
+
+
+def journey(df: pl.DataFrame, journey_id: str) -> pl.DataFrame:
+    return df.filter(pl.col("journey_id") == journey_id)
+
+
+def test_every_train_row_stays_once_in_order_with_the_weather_added(processed):
+    train_day = pl.read_parquet(processed / "trains" / "2026-11-24.parquet")
+    df = join_sample(processed)
+    assert df.select(train_day.columns).equals(train_day)  # nothing lost, nothing duplicated
+    assert df.columns[train_day.width :] == [*joined.KEY_COLUMNS, *joined.PARAMETER_COLUMNS]
+    assert df.schema["weather_hour"] == pl.Datetime("us", "UTC")
+
+
+def test_scheduled_arrival_or_first_departure_picks_the_hour(processed):
+    s12 = journey(join_sample(processed), "test:s12")
+    first, stadelhofen = s12.head(2).iter_rows(named=True)
+    # Winterthur: no arrival, departs 07:01 local = 06:01 UTC; Stadelhofen arrives 06:20 UTC
+    assert first["arr_scheduled"] is None
+    six_utc = datetime(2026, 11, 24, 6, 0, tzinfo=UTC)
+    assert first["weather_hour"] == stadelhofen["weather_hour"] == six_utc
+    assert set(s12["weather_station"]) == {"SMA"}
+
+
+def at(hour: int, minute: int) -> datetime:
+    return datetime(2026, 11, 24, hour, minute, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("arrival", "departure", "hour"),
+    [
+        pytest.param(at(6, 55), at(6, 57), at(6, 0), id="late in the hour: the hour it started"),
+        pytest.param(at(6, 59), at(7, 0), at(6, 0), id="arrival and departure differ: arrival"),
+        pytest.param(None, at(7, 10), at(7, 0), id="first stop: departure"),
+        pytest.param(at(7, 30), None, at(7, 0), id="last stop: arrival"),
+        pytest.param(None, None, None, id="no scheduled time: no hour"),
+    ],
+)
+def test_train_hour_is_the_hour_of_the_scheduled_arrival_else_departure(arrival, departure, hour):
+    utc = pl.Datetime("us", "UTC")
+    rows = pl.DataFrame(
+        {"arr_scheduled": [arrival], "dep_scheduled": [departure]},
+        schema={"arr_scheduled": utc, "dep_scheduled": utc},
+    )
+    assert rows.select(joined.train_hour()).item() == hour
+
+
+def test_weather_values_come_from_the_row_of_that_hour(processed):
+    df = join_sample(processed)
+    seven_utc = datetime(2026, 11, 24, 7, tzinfo=UTC)
+    hourly = clean_weather().filter(pl.col("interval_start") == seven_utc)
+    rules = journey(df, "test:s-rules")  # 08:00-08:15 local = 07:00-07:15 UTC
+    assert rules["precipitation_sum_mm"].to_list() == [hourly["precipitation_sum_mm"].item()] * 6
+    assert rules["precipitation_sum_mm"][0] == 0.4  # the second hour of the weather sample
+
+
+def test_rows_without_time_or_published_weather_keep_empty_weather(processed):
+    df = join_sample(processed)
+    dst = journey(df, "test:s-dst")  # clock-change hour: no scheduled time
+    assert dst["weather_hour"].null_count() == 2 and dst["air_temp_2m_mean_c"].null_count() == 2
+    late = journey(df, "test:s-midnight")  # 23:10 UTC: no weather in the sample for that hour
+    assert late["weather_hour"].null_count() == 0 and late["air_temp_2m_mean_c"].null_count() == 2
+
+
+def test_summary_counts_rows_with_and_without_weather(processed):
+    [path] = joined.join_all(processed / "trains", processed / "weather", processed / "joined")
+    assert joined.summary([path]).row(0, named=True) == {
+        "file": "2026-11-24.parquet",
+        "rows": 18,
+        "with_weather": 12,  # s12 (6) and s-rules (6)
+        "without_time": 2,  # s-dst
+        "weather_missing": 4,  # s-midnight and sn1: hours outside the weather sample
+        "stations": "SMA",
+    }
+
+
+def test_recent_file_wins_where_two_weather_files_cover_the_same_hour(processed):
+    history = clean_weather().with_columns(precipitation_sum_mm=pl.lit(99.0))
+    history.write_parquet(processed / "weather" / "sma_h_historical_2020-2029.parquet")
+    df = join_sample(processed)
+    assert 99.0 not in df["precipitation_sum_mm"].to_list()  # sma_h_recent's values are kept
+    assert df.height == 18  # and no row is duplicated
+
+
+@dataclass(frozen=True)
+class StationPerStop:
+    """A rule like option C: each stop takes the weather of its own station."""
+
+    by_stop: dict[int, str]
+
+    @property
+    def stations(self) -> list[str]:
+        return sorted({*self.by_stop.values(), "SMA"})  # SMA: every stop not in the table
+
+    def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
+        return rows.with_columns(
+            weather_station=pl.col("stop_id").replace_strict(self.by_stop, default="SMA")
+        )
+
+
+def test_another_station_rule_joins_each_row_with_its_station(processed):
+    klo = clean_weather().with_columns(station=pl.lit("KLO"), air_temp_2m_mean_c=pl.lit(-5.0))
+    klo.write_parquet(processed / "weather" / "klo_h_recent.parquet")
+    rule = StationPerStop({8503003: "KLO"})  # Zürich Stadelhofen -> Kloten, the rest SMA
+
+    df = join_sample(processed, rule)
+    by_stop = journey(df, "test:s12").select(
+        "stop_name", "weather_station", "air_temp_2m_mean_c", "precipitation_sum_mm"
+    )
+    stadelhofen = by_stop.filter(pl.col("stop_name") == "Zürich Stadelhofen").row(0)
+    assert stadelhofen[1:3] == ("KLO", -5.0)  # its own station's weather, 06:00 UTC
+    others = by_stop.filter(pl.col("stop_name") != "Zürich Stadelhofen")
+    assert set(others["weather_station"]) == {"SMA"}
+    sma_six = clean_weather().filter(pl.col("interval_start") == at(6, 0))
+    for column in ["air_temp_2m_mean_c", "precipitation_sum_mm"]:  # SMA's row of 06:00 UTC
+        assert others[column].eq_missing(sma_six[column].item()).all()
+
+
+def test_rule_that_assigns_a_station_without_weather_is_an_error(processed):
+    class ForgetfulRule:  # lists SMA, but sends Zürich HB to a station never downloaded
+        @property
+        def stations(self) -> list[str]:
+            return ["SMA"]
+
+        def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
+            station = (
+                pl.when(pl.col("stop_id") == 8503000).then(pl.lit("XYZ")).otherwise(pl.lit("SMA"))
+            )
+            return rows.with_columns(weather_station=station)
+
+    with pytest.raises(FileNotFoundError, match="no hourly weather for station XYZ"):
+        join_sample(processed, ForgetfulRule())
+
+
+def test_row_without_a_station_gets_empty_weather(processed):
+    class PartialTable:  # like option C with a stop missing from its table
+        @property
+        def stations(self) -> list[str]:
+            return ["SMA"]
+
+        def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
+            station = pl.when(pl.col("stop_id") != 8503000).then(pl.lit("SMA"))  # HB: no station
+            return rows.with_columns(weather_station=station)
+
+    [path] = joined.join_all(
+        processed / "trains", processed / "weather", processed / "joined", PartialTable()
+    )
+    hb = journey(pl.read_parquet(path), "test:s-rules").filter(pl.col("stop_id") == 8503000)
+    assert hb["weather_station"].to_list() == [None]
+    assert hb["air_temp_2m_mean_c"].to_list() == [None]
+    summary = joined.summary([path]).row(0, named=True)
+    assert (summary["with_weather"], summary["weather_missing"]) == (10, 6)  # 2 HB rows moved
+
+
+def test_missing_station_weather_is_an_error(processed):
+    with pytest.raises(FileNotFoundError, match="no hourly weather for station XYZ"):
+        join_sample(processed, joined.SingleStation("xyz"))
+
+
+def test_station_name_is_case_insensitive(processed):
+    df = join_sample(processed, joined.SingleStation("sma"))
+    assert set(df["weather_station"]) == {"SMA"} and df["air_temp_2m_mean_c"].count() == 12
+
+
+def test_join_all_needs_cleaned_train_days(tmp_path):
+    with pytest.raises(FileNotFoundError, match="trains"):
+        joined.join_all(tmp_path / "trains", tmp_path / "weather", tmp_path / "joined")
+
+
+def test_joined_day_without_train_day_is_removed(processed):
+    stale = processed / "joined" / "2026-11-01.parquet"  # its train day was deleted since
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"old")
+    (processed / "joined" / "notes.txt").write_text("not a day")  # other files stay
+    join_sample(processed)
+    assert names(sorted((processed / "joined").iterdir())) == ["2026-11-24.parquet", "notes.txt"]
+
+
+def test_join_day_on_its_own_finds_the_stations_itself(processed):
+    hourly = joined.hourly_weather(processed / "weather")
+    day = processed / "trains" / "2026-11-24.parquet"
+    df = joined.join_day(day, hourly, joined.SingleStation()).collect()
+    assert df.height == 18 and df["air_temp_2m_mean_c"].count() == 12
+
+
+def test_output_keeps_the_day_name(processed):
+    paths = joined.join_all(processed / "trains", processed / "weather", processed / "joined")
+    assert names(paths) == ["2026-11-24.parquet"]
+
+
+def clean_weather() -> pl.DataFrame:
+    """The weather sample, cleaned (one row per hour, station SMA)."""
+    return weather.clean(weather.read_weather(WEATHER_SAMPLE))

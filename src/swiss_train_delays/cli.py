@@ -7,12 +7,15 @@
     uv run swiss-train-delays trains --all
     uv run swiss-train-delays weather --all
     uv run swiss-train-delays all
+    uv run swiss-train-delays join
 
 `download` fetches the files (download.py) and by default cleans each one right after it arrives
 (`--ingest each`; or `end`, `none`; see pipeline.py). The other commands only clean files that
 are already on disk: raw files in <raw-dir>/<dataset>/ and the staged train copies in
 <staged-dir>/trains/; the output goes to <out-dir>/<dataset>/. Each run prints a summary table
-per dataset. Settings such as OTD_CKAN_KEY come from the shell or a local .env (settings.py).
+per dataset. `join` adds the weather of each train row's hour to every cleaned train day
+(<out-dir>/joined/; see joined.py). Settings such as OTD_CKAN_KEY come from the shell or a
+local .env (settings.py).
 
 Output: the result (files written, summary tables, counts) goes to stdout; progress and
 warnings are logged to stderr with the time (see _setup_logging); errors stop with exit code 2.
@@ -28,7 +31,7 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from swiss_train_delays import pipeline, trains, weather
+from swiss_train_delays import joined, pipeline, trains, weather
 from swiss_train_delays.common import (
     PROCESSED_DIR,
     RAW_DIR,
@@ -182,6 +185,31 @@ def clean_all(
     with _one_run_at_a_time(raw_dir):
         for name in DATASETS:
             _clean(name, None, raw_dir, staged_dir, out_dir)
+
+
+@app.command(help="Add the weather of each train row's hour to every cleaned train day.")
+def join(
+    station: Annotated[
+        str, typer.Option(help="MeteoSwiss station whose weather every train row gets.")
+    ] = joined.DEFAULT_STATION,
+    out_dir: Annotated[
+        Path,
+        typer.Option(help="Output root: reads its trains/ and weather/, writes joined/."),
+    ] = PROCESSED_DIR,
+) -> None:
+    with _one_run_at_a_time(RAW_DIR):  # same lock as download and clean: they write out_dir
+        try:
+            written = joined.join_all(
+                out_dir / "trains",
+                out_dir / "weather",
+                out_dir / "joined",
+                joined.SingleStation(station),
+            )
+        except FileNotFoundError as e:  # no cleaned days, no weather, or not that station
+            _fail(str(e))
+    for out_path in written:
+        typer.echo(f"wrote {out_path}")
+    print_table(joined.summary(written))
 
 
 @app.command(help="Download raw files, then clean them.")

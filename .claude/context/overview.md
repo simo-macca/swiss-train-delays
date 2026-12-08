@@ -14,6 +14,9 @@ download: swiss-train-delays download {trains|weather|all}
             (cli.py also reads download.FIRST_V2_DAY, the default --from)
 clean:    swiss-train-delays {trains|weather|all}
             cli.py -> trains.py / weather.py
+join:     swiss-train-delays join
+            cli.py -> joined.py: data/processed/trains/<day>.parquet + data/processed/weather/
+            --> data/processed/joined/<day>.parquet
 entry:    console script in pyproject.toml, or python -m swiss_train_delays (__main__.py -> cli.py)
 ```
 
@@ -31,6 +34,7 @@ Details are in each module's docstring; this table says where to look.
 | `http_client.py` | generic HTTP: one shared `httpx` client, tenacity retries (each logged as a warning), `.part` files, range reads | `client`, `retrying`, `fetch_bytes`, `download_file`, `save_chunks`, `RangeReader`, `DownloadError`, `LocalWriteError`, `stop_downloads` |
 | `trains.py` | stage a daily CSV (all train rows, text) and clean it: Zurich S-Bahn (`S`, `SN`) at Zürich stations, Swiss stops only, 7-digit stop ID, local time to UTC, English names, delay label (`>= 3` min, confirmed arrivals, -15 min to +6 h), flags, deterministic sort | `stage`, `ingest`, `ingest_all`, `COLUMNS`, `OUTPUT_COLUMNS`, `SBAHN_CATEGORIES`, `DELAY_RANGE_MIN`, `summary` |
 | `weather.py` | clean an hourly station CSV: header check, typed parameters with English names and units, UTC interval of each hour, no duplicate hours | `ingest`, `ingest_all`, `PARAMETERS`, `summary` |
+| `joined.py` | each cleaned train day plus the weather of each row's hour: the hour of the scheduled arrival (scheduled departure at a first stop), the station from a `StationRule` (today `SingleStation`, option A; B or C are other rules), a left join on (`weather_station`, `weather_hour`) that keeps every row once; where two weather files cover an hour, `recent` wins | `join_all`, `join_day`, `hourly_weather`, `StationRule`, `SingleStation`, `summary` |
 | `settings.py` | settings from shell variables or `.env` (shell first); the CKAN key as `SecretStr` | `Settings` |
 | `common.py` | shared helpers | `DatasetModule` (Protocol of a dataset module), `RAW_DIR`, `STAGED_DIR`, `PROCESSED_DIR`, `find_files`, `write_parquet`, `print_table`, `exclusive_lock` |
 
@@ -39,7 +43,7 @@ Details are in each module's docstring; this table says where to look.
 - `src/swiss_train_delays/`: the package, see Modules above.
 - `tests/`: pytest tests, one file per module; `tests/fixtures/` holds tiny hand-made CSV samples (guide: `tests/fixtures/README.md`); `tests/samples.py` the sample paths, days and small helpers; `tests/fakes.py` the fake train source and the data folders of a test; `tests/conftest.py` runs each test in a temporary folder, blocks the network and provides the fixtures `server` (fake HTTP), `train_source` and `dirs`.
 - `docs/`: what was found online and in the files, no references to the project code: data sources (`docs/data/`), their download APIs (`docs/api/`), one generic description per type of file (`docs/files/`). Index: `docs/README.md`.
-- `data/raw/<dataset>/`, `data/staged/trains/`, `data/processed/<dataset>/` (`trains`, `weather`): git-ignored data; the CLI command name is the subfolder name.
+- `data/raw/<dataset>/`, `data/staged/trains/`, `data/processed/<dataset>/` (`trains`, `weather`), `data/processed/joined/`: git-ignored data; the CLI command name is the subfolder name (`join` writes `joined/`).
 - `notebooks/`: the user's local exploration notebooks, git-ignored (not part of the project).
 - `.github/workflows/ci.yml`: GitHub Actions CI (lock check, ruff, format check, pyright, markdownlint, pytest with at least 90% coverage) on every push and pull request.
 - `.pre-commit-config.yaml`: git hooks (file checks, ruff, markdownlint, `data/` guard; pytest on push). `.markdownlint-cli2.yaml`: Markdown lint rules.
