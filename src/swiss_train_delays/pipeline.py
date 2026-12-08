@@ -300,22 +300,39 @@ def fetch_weather(
     force: bool = False,
 ) -> Report:
     """Download the hourly files of a station covering first_year until now into raw_dir (only
-    files that changed on the server) and clean them into out_dir."""
+    files that changed on the server) and clean them into out_dir.
+
+    Like a train day, a file (or the station's file list) that can't be downloaded is reported
+    as missing with a warning and the run goes on; a disk error stops it.
+    """
     report = Report()
     ingester = _Ingester(ingest, weather.ingest, out_dir, report)
-    files = download.hourly_files(download.station_files(station), station, first_year)
+    pattern = f"ogd-smn_{station.lower()}_h_*.csv"
+    try:
+        listed = download.station_files(station)
+    except NETWORK_ERRORS as e:
+        logger.warning("not available: the file list of station %s: %s", station, e)
+        report.missing.append(pattern)
+        return report
+    files = download.hourly_files(listed, station, first_year)
     if logger.isEnabledFor(logging.DEBUG):
-        listed = ", ".join(sorted(files)) or "none"
-        logger.debug("station %s from %d: %s", station, first_year, listed)
+        chosen = ", ".join(sorted(files)) or "none"
+        logger.debug("station %s from %d: %s", station, first_year, chosen)
     if not files:
         logger.warning("no hourly files for station %s", station)
-        report.missing.append(f"ogd-smn_{station.lower()}_h_*.csv")
+        report.missing.append(pattern)
     for name, url in sorted(files.items()):
         csv = raw_dir / name
         if force:
             csv.with_name(csv.name + ".etag").unlink(missing_ok=True)
         parquet = out_dir / weather.output_name(csv)
-        if download.download_if_changed(url, csv):
+        try:
+            changed = download.download_if_changed(url, csv)
+        except NETWORK_ERRORS as e:
+            logger.warning("not available: %s: %s", name, e)
+            report.missing.append(name)
+            continue
+        if changed:
             report.downloaded.append(csv)
             logger.info("downloaded %s", csv)
             ingester.add(csv)

@@ -2,6 +2,15 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-08: test audit
+
+[Why](../../NOTES.md#2026-12-08-test-audit-two-gaps-fixed-tests-checked-against-deliberate-bugs).
+
+- `pipeline.fetch_weather` catches `NETWORK_ERRORS` from `download.station_files` (missing: `ogd-smn_<station>_h_*.csv`) and per file from `download_if_changed` (missing: the file name), with a WARNING each; `LocalWriteError` still stops the run. `download.station_files` turns an answer that isn't JSON or lacks `assets`/`href` into `DownloadError`, and a 404 into `download.UnknownStation` (a `ValueError`, not caught by the pipeline), which `cli._check_station` turns into exit code 2 before the lock is taken and before any download (one extra request; a station list that can't be fetched there is ignored, the weather download reports it).
+- `download.list_daily_files`: with a key, a CKAN failure (`httpx.HTTPError`, `DownloadError`, `ValueError`, `KeyError`, `TypeError`) logs a WARNING (no key in it) and falls back to the dataset page; so does an answer that lists no daily file (e.g. a changed format that no name matches any more).
+- Mutation testing (mutmut 3.10.0, 1,992 mutants, ~50 min, 8 processes): 61 survived. Harmless and left: header-name case (`Range`, `Content-Range`, `Authorization`), equivalent `split`/`rsplit` variants on `bytes a-b/total`, the `.part` suffix, `BufferedReader` size, `member.read` chunk size, the bs4 parser argument, the unreachable `isinstance(href, str)` branch, `http_client.client()` (tests always replace `_client`). The 36 "no tests" mutants are all in `cli._add_clean_command`, which runs at import, before mutmut tracks.
+- Test changes: `tests/conftest.downloads_not_stopped` (autouse), `FakeTrainSource.page_urls` and `.url(day)`, bad-argument tests with messages and ids, the CLI lock tests pass `--to` (no dependency on today's date), new corner cases in every test file.
+
 ## 2026-12-08: automatic join, has_weather, full rebuild (user)
 
 [Why](../../NOTES.md#2026-12-08-join-automatically-rebuild-everything-keep-all-layers).

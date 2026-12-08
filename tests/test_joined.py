@@ -165,6 +165,20 @@ def test_summary_counts_rows_with_and_without_weather(processed):
     }
 
 
+def test_history_file_fills_hours_the_recent_file_lacks(processed):
+    # sn1 runs on 21.11 around 00:10-00:35 UTC: only a history file covers that hour
+    night = datetime(2026, 11, 21, 0, tzinfo=UTC)
+    history = (
+        clean_weather()
+        .head(1)
+        .with_columns(interval_start=pl.lit(night), interval_end=pl.lit(night + timedelta(hours=1)))
+        .with_columns(air_temp_2m_mean_c=pl.lit(-3.0))
+    )
+    history.write_parquet(processed / "weather" / "sma_h_historical_2020-2029.parquet")
+    sn1 = journey(join_sample(processed), "test:sn1")
+    assert sn1["air_temp_2m_mean_c"].to_list() == [-3.0, -3.0] and sn1["has_weather"].all()
+
+
 def test_recent_file_wins_where_two_weather_files_cover_the_same_hour(processed):
     history = clean_weather().with_columns(precipitation_sum_mm=pl.lit(99.0))
     history.write_parquet(processed / "weather" / "sma_h_historical_2020-2029.parquet")
@@ -280,6 +294,14 @@ def test_join_day_on_its_own_finds_the_stations_itself(processed):
     day = processed / "trains" / "2026-11-24.parquet"
     df = joined.join_day(day, hourly, joined.SingleStation()).collect()
     assert df.height == 18 and df["air_temp_2m_mean_c"].count() == 12
+
+
+def test_train_day_without_rows_joins_to_an_empty_day(processed):
+    day = processed / "trains" / "2026-11-24.parquet"
+    full_schema = join_sample(processed).schema
+    pl.read_parquet(day).head(0).write_parquet(day)  # e.g. a day with no S-Bahn data
+    df = join_sample(processed)
+    assert df.height == 0 and df.schema == full_schema  # same columns and types, no rows
 
 
 def test_output_keeps_the_day_name(processed):

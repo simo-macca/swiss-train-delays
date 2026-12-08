@@ -29,6 +29,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, NoReturn
 
+import httpx
 import typer
 
 from swiss_train_delays import joined, pipeline, trains, weather
@@ -41,7 +42,8 @@ from swiss_train_delays.common import (
     exclusive_lock,
     print_table,
 )
-from swiss_train_delays.download import FIRST_V2_DAY
+from swiss_train_delays.download import FIRST_V2_DAY, UnknownStation, station_files
+from swiss_train_delays.http_client import DownloadError
 
 logger = logging.getLogger(__name__)
 PACKAGE_LOGGER = "swiss_train_delays"  # parent of every module logger of the package
@@ -295,9 +297,12 @@ def download(
     last = end.date() if end else date.today() - timedelta(days=1)
     if last < first:
         _fail(f"--to ({last}) is before --from ({first})")
+    names = list(DATASETS) if dataset == "all" else [dataset.value]
+    if "weather" in names:
+        _check_station(station)  # before hours of train downloads, not after
     with _one_run_at_a_time(raw_dir):
         cleaned = False  # join only when this run wrote cleaned files
-        for name in DATASETS if dataset == "all" else [dataset.value]:
+        for name in names:
             if name == "trains":
                 report = pipeline.fetch_trains(
                     first,
@@ -323,6 +328,17 @@ def download(
             cleaned = cleaned or bool(report.written)
         if cleaned and not no_join:
             _join_after(out_dir)
+
+
+def _check_station(station: str) -> None:
+    """Stop at once if MeteoSwiss has no such station (a typo in --station). A station list
+    that can't be fetched now is not an error here: the weather download reports it later."""
+    try:
+        station_files(station)
+    except UnknownStation as e:
+        _fail(str(e))
+    except DownloadError, httpx.HTTPError:
+        pass
 
 
 def _print_report(name: str, report: pipeline.Report) -> None:

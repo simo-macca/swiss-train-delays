@@ -68,7 +68,7 @@ uv run swiss-train-delays download trains --from 2026-10-01 --to 2026-10-31
 
 - **Trains:** every day from `--from` (default: 2025-07-13, the first IstDaten v2 day, so the whole history) to `--to` (default: yesterday). A day of an archived month is read out of the monthly ZIP (~50 MB, ~2 s); a day of a month not archived yet comes from the dataset page as the whole CSV (~660 MB, ~15 s).
 - **Weather:** the hourly files of `--station` covering `--from` until now. A file is only downloaded again when it changed on the server (its ETag is kept next to it as `.etag`).
-- **Skipped and missing days:** days whose Parquet already exists are skipped. Days that aren't published (yet) or fail after 4 attempts are listed as not available, with a warning, and the run goes on; running the same command again fetches only what is still missing.
+- **Skipped and missing days:** days whose Parquet already exists are skipped. Days that aren't published (yet) or fail after 4 attempts are listed as not available, with a warning, and the run goes on; running the same command again fetches only what is still missing. The same holds for weather: a station file list or a file that can't be downloaded (server unreachable, an error page instead of data) is listed as not available, with a warning, and the run goes on. A station MeteoSwiss doesn't know (e.g. a typo in `--station`) stops the run with an error before anything is downloaded, also with `download all`; a disk error stops it too.
 
 | Option | Default | What it does |
 | --- | --- | --- |
@@ -140,7 +140,7 @@ Without a key everything works: the daily files are found through the links on t
 
 5. Run the download as usual; the key is read from `.env` automatically (with [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/)) and never shows up in logs or error messages. `.env` is git-ignored and must never be committed; a variable already set in your shell wins over `.env`.
 
-Limits per key (from the provider): 50 requests per minute and 20,000 per day; a run makes one CKAN request.
+Limits per key (from the provider): 50 requests per minute and 20,000 per day; a run makes one CKAN request. If the CKAN API fails (e.g. a key that is wrong or expired) or lists no daily file, the run uses the dataset page instead and says so in a warning; the key never appears in the output.
 
 ## Development
 

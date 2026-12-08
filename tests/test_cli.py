@@ -5,11 +5,12 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+import httpx
 import pytest
 from samples import TRAINS_SAMPLE, WEATHER_SAMPLE, names, warning_messages
 from typer.testing import CliRunner, Result
 
-from swiss_train_delays import cli, joined, pipeline, trains, weather
+from swiss_train_delays import cli, download, joined, pipeline, trains, weather
 from swiss_train_delays.common import exclusive_lock
 
 runner = CliRunner()
@@ -49,9 +50,12 @@ class FakePipeline:
 
 @pytest.fixture
 def fake_pipeline(monkeypatch) -> FakePipeline:
+    """The pipeline replaced by a FakePipeline; the station check before a weather download
+    finds every station (a test that needs another answer patches cli.station_files)."""
     fake = FakePipeline()
     monkeypatch.setattr(pipeline, "fetch_trains", fake.function("fetch_trains"))
     monkeypatch.setattr(pipeline, "fetch_weather", fake.function("fetch_weather"))
+    monkeypatch.setattr(cli, "station_files", lambda station: {})
     return fake
 
 
@@ -107,20 +111,42 @@ def test_one_dataset_one_file(raw_dir, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "args",
+    ("args", "message"),
     [
-        ["trains"],  # neither a CSV nor --all
-        ["trains", "x.csv", "--all"],  # both
-        ["trains", "x.csv", "--raw-dir", "elsewhere"],  # --raw-dir without --all
-        ["download", "trains", "--from", "2026-11-02", "--to", "2026-11-01"],  # --to before --from
-        ["download", "trains", "--to", "2025-07-12"],  # before the default --from, 2025-07-13
-        ["download", "trains", "--from", "2026-11-01", "--workers", "0"],
-        ["download", "trains", "--from", "01.11.2026"],  # wrong date format
-        ["download", "buses", "--from", "2026-11-01"],  # unknown dataset
+        pytest.param(["trains"], "give either one CSV file or --all", id="neither CSV nor --all"),
+        pytest.param(["trains", "x.csv", "--all"], "give either one CSV file or --all", id="both"),
+        pytest.param(
+            ["trains", "x.csv", "--raw-dir", "elsewhere"],
+            "--raw-dir only works with --all",
+            id="--raw-dir without --all",
+        ),
+        pytest.param(
+            ["download", "trains", "--from", "2026-11-02", "--to", "2026-11-01"],
+            "--to (2026-11-01) is before --from (2026-11-02)",
+            id="--to before --from",
+        ),
+        pytest.param(
+            ["download", "trains", "--to", "2025-07-12"],
+            "--to (2025-07-12) is before --from (2025-07-13)",
+            id="--to before the default --from",
+        ),
+        pytest.param(
+            ["download", "trains", "--to", "2026-11-01", "--workers", "0"],
+            "Invalid value for '--workers'",
+            id="no workers",
+        ),
+        pytest.param(
+            ["download", "trains", "--from", "01.11.2026"],
+            "Invalid value for '--from'",
+            id="wrong date format",
+        ),
+        pytest.param(["download", "buses"], "buses", id="unknown dataset"),
     ],
 )
-def test_bad_arguments_exit_with_code_2(args):
-    assert run(*args).exit_code == 2
+def test_bad_arguments_exit_with_code_2_and_name_the_problem(args, message):
+    result = run(*args)
+    assert result.exit_code == 2
+    assert message in result.output.replace("\n", " ")
 
 
 def test_choices_match_their_source():
@@ -189,8 +215,8 @@ def test_download_weather_passes_station_year_and_options(fake_pipeline):
 
 
 def test_download_all_runs_trains_then_weather_and_reports_both(fake_pipeline):
-    trains = pipeline.Report(missing=["2026-11-24"], skipped=["2026-11-23"])
-    fake_pipeline.reports["fetch_trains"] = trains
+    report = pipeline.Report(missing=["2026-11-24"], skipped=["2026-11-23"])
+    fake_pipeline.reports["fetch_trains"] = report
     result = run("download", "all", "--from", "2026-11-23", "--to", "2026-11-24")
     assert result.exit_code == 0, result.output
     assert [name for name, _, _ in fake_pipeline.calls] == ["fetch_trains", "fetch_weather"]
@@ -225,7 +251,7 @@ def test_cleaning_trains_without_weather_skips_the_join_with_a_warning(raw_dir, 
         pytest.param(["download", "weather"], ["fetch_weather"], True, id="weather written"),
         pytest.param(["download", "all"], ["fetch_weather"], True, id="all, only weather new"),
         pytest.param(["download", "all"], [], False, id="nothing new: no join"),
-        pytest.param(["download", "trains", "--ingest", "none"], [], False, id="--ingest none"),
+        pytest.param(["download", "trains", "--ingest", "none"], [], False, id="nothing written"),
         pytest.param(["download", "trains", "--no-join"], ["fetch_trains"], False, id="--no-join"),
     ],
 )
@@ -272,10 +298,12 @@ def test_download_prints_the_written_files_and_their_summary(fake_pipeline, tmp_
     ("options", "level"),
     [pytest.param([], logging.INFO, id="default"), pytest.param(["-v"], logging.DEBUG, id="-v")],
 )
-def test_verbose_shows_the_package_debug_messages(fake_pipeline, options, level):
+def test_verbose_shows_the_package_debug_messages(fake_pipeline, caplog, options, level):
     result = run(*options, "download", "trains", "--from", "2026-11-24", "--to", "2026-11-24")
     assert result.exit_code == 0, result.output
     assert logging.getLogger(cli.PACKAGE_LOGGER).level == level
+    lock_held = any(m.startswith("holding the run lock") for m in caplog.messages)
+    assert lock_held == (level == logging.DEBUG)  # a debug message reaches the log only with -v
 
 
 @pytest.mark.parametrize(("verbose", "names_module"), [(False, False), (True, True)])
@@ -292,10 +320,35 @@ def test_logging_setup_keeps_other_libraries_at_warning(monkeypatch, verbose, na
     assert ("%(name)s" in (handler.formatter._fmt or "")) == names_module
 
 
+@pytest.mark.parametrize("dataset", ["weather", "all"])
+def test_mistyped_station_stops_before_any_download(fake_pipeline, monkeypatch, tmp_path, dataset):
+    def unknown(station: str) -> dict[str, str]:
+        raise download.UnknownStation(f"MeteoSwiss has no station {station!r}")
+
+    monkeypatch.setattr(cli, "station_files", unknown)
+    raw = tmp_path / "raw"
+    args = ["download", dataset, "--station", "smaa", "--to", "2026-11-24", "--raw-dir", raw]
+    result = run(*args)
+    assert result.exit_code == 2 and "MeteoSwiss has no station 'smaa'" in result.output
+    assert fake_pipeline.calls == []  # not even the trains: checked first
+    monkeypatch.setattr(cli, "station_files", lambda station: {})  # station fixed
+    assert run(*args).exit_code == 0  # nothing left locked
+
+
+def test_station_check_that_cannot_reach_the_server_lets_the_run_go_on(fake_pipeline, monkeypatch):
+    def unreachable(station: str) -> dict[str, str]:
+        raise httpx.ConnectError("connection refused")
+
+    monkeypatch.setattr(cli, "station_files", unreachable)
+    result = run("download", "all", "--to", "2026-11-24")
+    assert result.exit_code == 0, result.output  # the weather download reports it itself
+    assert [name for name, _, _ in fake_pipeline.calls] == ["fetch_trains", "fetch_weather"]
+
+
 def test_lock_that_cannot_be_created_gives_an_error(fake_pipeline, tmp_path):
     raw = tmp_path / "raw"
     raw.write_text("a file, not a folder")  # the lock file can't be created inside it
-    result = run("download", "trains", "--from", "2026-11-01", "--raw-dir", raw)
+    result = run("download", "trains", "--to", "2026-11-01", "--raw-dir", raw)
     assert result.exit_code == 2 and f"can't lock {raw}" in result.output
     assert fake_pipeline.calls == []
 
@@ -303,7 +356,7 @@ def test_lock_that_cannot_be_created_gives_an_error(fake_pipeline, tmp_path):
 def test_second_run_on_the_same_folder_stops(fake_pipeline, tmp_path):
     raw = tmp_path / "raw"
     with exclusive_lock(raw / cli.LOCK_FILE):  # a first run is still going
-        result = run("download", "trains", "--from", "2026-11-01", "--raw-dir", raw)
+        result = run("download", "trains", "--to", "2026-11-01", "--raw-dir", raw)
         assert result.exit_code == 2 and "already working" in result.output
         result = run("trains", "--all", "--raw-dir", raw)  # cleaning is locked too
         assert result.exit_code == 2 and "already working" in result.output

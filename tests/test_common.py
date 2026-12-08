@@ -24,7 +24,7 @@ def test_write_parquet_writes_the_final_file(tmp_path):
 
 
 def test_only_one_run_can_hold_the_lock(tmp_path):
-    lock = tmp_path / "raw" / ".download.lock"
+    lock = tmp_path / "raw" / ".run.lock"
     with exclusive_lock(lock):
         with pytest.raises(AlreadyRunning, match="already working"):
             with exclusive_lock(lock):

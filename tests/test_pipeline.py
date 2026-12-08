@@ -4,6 +4,7 @@ import threading
 from datetime import date
 from pathlib import Path
 
+import httpx
 import pytest
 from fakes import Dirs
 from samples import (
@@ -33,6 +34,7 @@ class TestFetchTrains:
         recent = fetch_trains(RECENT, RECENT, dirs)
 
         assert train_source.calls == [("archive", ARCHIVED), ("archive", RECENT), ("page", RECENT)]
+        assert train_source.page_urls == [train_source.url(RECENT)]  # the URL listed for the day
         assert names(archived.written + recent.written) == [
             "2026-10-15.parquet",
             "2026-11-24.parquet",
@@ -294,3 +296,54 @@ class TestFetchWeather:
         report = pipeline.fetch_weather("XYZ", 2025, dirs.raw, dirs.out)
         assert report.missing == ["ogd-smn_xyz_h_*.csv"] and report.written == []
         assert warning_messages(caplog) == ["no hourly files for station XYZ"]
+
+    def test_debug_log_names_the_files_and_why_one_is_skipped(self, changed, dirs, debug_logs):
+        changed += [True, False]
+        pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, ingest="none")
+        pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, ingest="none")  # unchanged
+        assert debug_messages(debug_logs) == [
+            f"station sma from 2025: {self.NAME}",
+            f"station sma from 2025: {self.NAME}",
+            f"{self.NAME}: unchanged on the server, not cleaned (ingest none)",
+        ]
+
+    def test_station_list_not_available_is_reported_not_raised(self, monkeypatch, dirs, caplog):
+        def down(station: str) -> dict[str, str]:
+            raise httpx.ConnectError("connection refused")
+
+        monkeypatch.setattr(download, "station_files", down)
+        report = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)
+        assert report.missing == ["ogd-smn_sma_h_*.csv"] and report.written == []
+        assert warning_messages(caplog) == [
+            "not available: the file list of station sma: connection refused"
+        ]
+
+    def test_file_not_available_is_reported_and_the_others_still_cleaned(
+        self, monkeypatch, dirs, caplog
+    ):
+        history = "ogd-smn_sma_h_historical_2020-2029.csv"
+        files = {name: "https://x/" + name for name in (history, self.NAME)}
+
+        def download_if_changed(url: str, out_path: Path) -> bool:
+            if out_path.name == history:
+                raise http_client.DownloadError("HTTP 503 after 4 attempts")
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(WEATHER_SAMPLE, out_path)
+            return True
+
+        monkeypatch.setattr(download, "station_files", lambda station: files)
+        monkeypatch.setattr(download, "download_if_changed", download_if_changed)
+        report = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)
+        assert report.missing == [history] and names(report.written) == ["sma_h_recent.parquet"]
+        assert warning_messages(caplog) == [f"not available: {history}: HTTP 503 after 4 attempts"]
+
+    def test_disk_error_while_downloading_weather_stops_the_run(self, monkeypatch, dirs):
+        def disk_full(url: str, out_path: Path) -> bool:
+            raise http_client.LocalWriteError("no space left on device")
+
+        monkeypatch.setattr(
+            download, "station_files", lambda station: {self.NAME: "https://x/" + self.NAME}
+        )
+        monkeypatch.setattr(download, "download_if_changed", disk_full)
+        with pytest.raises(http_client.LocalWriteError):
+            pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)

@@ -90,6 +90,7 @@ def test_each_retry_is_logged_as_a_warning(server, caplog):
     [
         pytest.param("bytes 5-9/10", b"12345", "bad answer to a range request", id="wrong part"),
         pytest.param("bytes 0-4/10", b"", "range request returned 0 bytes", id="empty answer"),
+        pytest.param("", b"12345", "bad answer to a range request", id="no Content-Range"),
     ],
 )
 def test_range_reader_rejects_a_wrong_answer(
@@ -116,3 +117,28 @@ def test_range_reader_reads_and_seeks(server):
     requests = len(server.requests)
     assert reader.read(1) == b""  # end of the file
     assert len(server.requests) == requests  # answered without a request
+
+
+def test_range_reader_rejects_a_file_of_unknown_length(monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:  # "*": the server doesn't know
+        return httpx.Response(206, headers={"Content-Range": "bytes 0-0/*"}, content=b"x")
+
+    fake = http_client.new_client(httpx.MockTransport(handler))
+    monkeypatch.setattr(http_client, "_client", fake)
+    with pytest.raises(http_client.DownloadError, match="range requests"):
+        http_client.RangeReader.open("https://x/file.zip")
+
+
+def test_range_reader_reads_single_bytes(server):
+    server.files["https://x/file.zip"] = b"0123456789"
+    reader = http_client.RangeReader.open("https://x/file.zip")
+    reader.seek(4)
+    assert reader.read(1) == b"4" and reader.read(1) == b"5"  # one byte: end == start
+    reader.seek(9)
+    assert reader.read(1) == b"9" and reader.read(1) == b""  # the last byte, then the end
+
+
+def test_download_file_creates_missing_folders(server, tmp_path):
+    server.files["https://x/day.csv"] = b"data"
+    out = http_client.download_file("https://x/day.csv", tmp_path / "a" / "b" / "c" / "day.csv")
+    assert out.read_bytes() == b"data"
