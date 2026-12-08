@@ -2,6 +2,15 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-08: open questions 1 and 2 closed, join time, no automatic update (user)
+
+[Why](../../NOTES.md#2026-12-08-stop-key-and-forecast-times-open-questions-1-and-2-closed).
+
+- Checked with DuckDB over `data/staged/trains/*.parquet` (all train rows) and `data/processed/trains/*.parquet`: `BPUIC` always matches `^[0-9]{7}$`; `AN_PROGNOSE` / `AB_PROGNOSE` never lack the seconds. No code change: `trains.normalise_stop_id` and the strict `ACTUAL_FORMAT` stay.
+- Weather join (step 4, not built yet): the key is `coalesce(arr_scheduled, dep_scheduled)`, joined with `interval_start <= t < interval_end` ([why](../../NOTES.md#2026-12-08-train-time-for-the-weather-join)).
+- No `--if-older-than` option or scheduler ([why](../../NOTES.md#2026-12-08-no-automatic-update-yet)).
+- Found while checking (not a decision): in DuckDB 2.x a relation from `con.sql(...)` has no `fetchone()` any more; use `con.execute(...).fetchall()` / `.fetchone()`. `duckdb` is still a dependency without use in `src/` (kept for step 4).
+
 ## 2026-12-03: --from defaults to the first v2 day (user)
 
 [Why](../../NOTES.md#2026-12-03---from-defaults-to-the-first-v2-day).

@@ -11,7 +11,7 @@ Layers, one file per day:
 Run it through the command line in `swiss_train_delays.cli`.
 
 ingest_all processes the files one after another, so memory use stays that of one day. It stops
-at the first file that fails (e.g. a forecast time without seconds, an open question in
+at the first file that fails (e.g. a forecast time without seconds, never seen so far; see
 NOTES.md); files already written stay.
 
 Steps, all on a lazy Polars query (the ~660 MB CSV is never loaded completely):

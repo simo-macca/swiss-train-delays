@@ -2,7 +2,7 @@
 
 Personal portfolio project: predicting train delays in the Zurich S-Bahn area from Swiss open data (actual train times plus weather).
 
-**Stage:** the data pipeline is done: 506 days of Zurich S-Bahn trains (13.07.2025 to 30.11.2026) and the hourly weather since 2020 are downloaded and cleaned. Next: join trains with weather ([`ROADMAP.md`](ROADMAP.md), step 4). No model yet.
+**Stage:** the data pipeline is done: Zurich S-Bahn trains since 13.07.2025 (the first IstDaten v2 day) and the hourly weather since 2020 are downloaded and cleaned, up to the last run of `download all`. Next: join trains with weather ([`ROADMAP.md`](ROADMAP.md), step 4). No model yet.
 
 ## Quick start
 
