@@ -1,4 +1,5 @@
 import logging
+import re
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -19,6 +20,14 @@ runner = CliRunner()
 def run(*args: str | Path) -> Result:
     """Run the command line like `swiss-train-delays <args>`; returns the result."""
     return runner.invoke(cli.app, [str(a) for a in args])
+
+
+def plain_text(result: Result) -> str:
+    """The output as plain words: without colour codes (Typer adds them on GitHub Actions), the
+    frame of its error box and line breaks, so a message can be found wherever it wrapped."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    text = re.sub(r"[│╭╮╰╯─]", " ", text)
+    return " ".join(text.split())
 
 
 @pytest.fixture
@@ -146,7 +155,7 @@ def test_one_dataset_one_file(raw_dir, tmp_path):
 def test_bad_arguments_exit_with_code_2_and_name_the_problem(args, message):
     result = run(*args)
     assert result.exit_code == 2
-    assert message in result.output.replace("\n", " ")
+    assert message in plain_text(result)
 
 
 def test_choices_match_their_source():
