@@ -186,6 +186,8 @@ pip-delete-this-directory.txt
 
 # Unit test / coverage reports
 htmlcov/
+# mutation testing (uv run mutmut run): working copy and results
+mutants/
 .tox/
 .nox/
 .coverage

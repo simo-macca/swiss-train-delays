@@ -1,9 +1,11 @@
 import logging
+import re
 import shutil
 import threading
 from datetime import date
 from pathlib import Path
 
+import httpx
 import pytest
 from fakes import Dirs
 from samples import (
@@ -17,7 +19,7 @@ from samples import (
     write_train_day,
 )
 
-from swiss_train_delays import download, http_client, pipeline
+from swiss_train_delays import download, http_client, pipeline, trains
 
 NOVEMBER = [date(2026, 11, d) for d in range(1, 31)]  # not archived in the fake source
 
@@ -33,6 +35,7 @@ class TestFetchTrains:
         recent = fetch_trains(RECENT, RECENT, dirs)
 
         assert train_source.calls == [("archive", ARCHIVED), ("archive", RECENT), ("page", RECENT)]
+        assert train_source.page_urls == [train_source.url(RECENT)]  # the URL listed for the day
         assert names(archived.written + recent.written) == [
             "2026-10-15.parquet",
             "2026-11-24.parquet",
@@ -56,11 +59,14 @@ class TestFetchTrains:
         # the first November day: archive asked first, then the page
         assert train_source.calls[2:4] == [("archive", november[0]), ("page", november[0])]
 
-    def test_unreadable_archive_falls_back_to_the_dataset_page(self, train_source, dirs):
+    def test_unreadable_archive_falls_back_to_the_dataset_page(self, train_source, dirs, caplog):
         train_source.archive_error = http_client.DownloadError("ZIP is damaged")
         report = fetch_trains(RECENT, RECENT, dirs)
         assert train_source.calls == [("archive", RECENT), ("page", RECENT)]
         assert report.missing == []
+        assert warning_messages(caplog) == [
+            "archive not readable for 2026-11-24, using the dataset page: ZIP is damaged"
+        ]
 
     def test_stopping_run_does_not_fall_back_to_the_dataset_page(self, train_source, dirs):
         def stop(source: str, day: date) -> None:
@@ -146,7 +152,7 @@ class TestFetchTrains:
         assert warning_messages(caplog) == [
             "not available: 2026-11-24: HTTP 403: signed URL expired"
         ]
-        assert any(r.getMessage().startswith("downloaded ") for r in caplog.records)  # INFO
+        assert f"downloaded {dirs.raw / '2026-11-25_istdaten.csv'}" in caplog.messages  # INFO
 
     def test_dataset_page_down_still_uses_the_archive(self, train_source, dirs, caplog):
         train_source.page_down = True
@@ -155,6 +161,8 @@ class TestFetchTrains:
         assert warning_messages(caplog) == [
             "dataset page not available, trying the archive only: connection refused"
         ]
+        # a day the archive doesn't have yet: reported, not a crash
+        assert fetch_trains(RECENT, RECENT, dirs).missing == ["2026-11-24"]
 
     def test_force_downloads_again_and_raw_is_deleted_with_end(self, train_source, dirs):
         fetch_trains(RECENT, RECENT, dirs)
@@ -186,16 +194,45 @@ class TestFetchTrains:
         assert train_source.downloads("page") == [RECENT]
         assert (dirs.staged / "2026-11-24.parquet").exists()
 
-    def test_raw_csv_left_over_is_deleted_when_cleaned_from_staged(self, train_source, dirs):
+    @pytest.mark.parametrize("keep_raw", [False, True], ids=["deleted", "kept with --keep-raw"])
+    def test_raw_csv_left_over_is_deleted_when_cleaned_from_staged_unless_kept(
+        self, train_source, dirs, keep_raw
+    ):
+        fetch_trains(RECENT, RECENT, dirs, keep_raw=True, staged_dir=dirs.staged)
+        (dirs.out / "2026-11-24.parquet").unlink()
+        fetch_trains(RECENT, RECENT, dirs, staged_dir=dirs.staged, keep_raw=keep_raw)
+        assert (dirs.raw / "2026-11-24_istdaten.csv").exists() == keep_raw
+
+    def test_raw_csv_already_there_is_kept_with_keep_raw(self, train_source, dirs):
+        write_train_day(dirs.raw, RECENT)
+        report = fetch_trains(RECENT, RECENT, dirs, keep_raw=True)
+        assert names(report.written) == ["2026-11-24.parquet"]
+        assert (dirs.raw / "2026-11-24_istdaten.csv").exists()
+
+    def test_without_ingest_a_day_with_its_csv_or_staged_copy_is_done(self, train_source, dirs):
+        write_train_day(dirs.raw, RECENT)  # only the raw CSV
+        csv = write_train_day(dirs.raw, ARCHIVED)
+        trains.stage(csv, dirs.staged)
+        csv.unlink()  # only the staged copy
+        for day in (RECENT, ARCHIVED):
+            report = fetch_trains(day, day, dirs, ingest="none", staged_dir=dirs.staged)
+            assert report.skipped == [day.isoformat()] and report.written == []
+        assert train_source.calls == []
+
+    def test_debug_log_names_what_is_cleaned_without_download(self, train_source, dirs, debug_logs):
+        write_train_day(dirs.raw, RECENT)
         fetch_trains(RECENT, RECENT, dirs, keep_raw=True, staged_dir=dirs.staged)
         (dirs.out / "2026-11-24.parquet").unlink()
         fetch_trains(RECENT, RECENT, dirs, staged_dir=dirs.staged)
-        assert not (dirs.raw / "2026-11-24_istdaten.csv").exists()
+        messages = debug_messages(debug_logs)
+        assert f"2026-11-24: raw CSV already in {dirs.raw}, only cleaning" in messages
+        assert "2026-11-24: cleaning again from its staged copy, no download" in messages
 
     def test_debug_log_explains_each_decision(self, train_source, dirs, debug_logs):
         november = NOVEMBER[:2]
         train_source.on_page = set(november)
         fetch_trains(ARCHIVED, ARCHIVED, dirs, keep_raw=True)  # done before
+        assert "2026-10-15: read out of the monthly archive" in debug_messages(debug_logs)
         debug_logs.clear()
 
         fetch_trains(ARCHIVED, november[-1], dirs, workers=1)
@@ -209,8 +246,12 @@ class TestFetchTrains:
         assert "2026-10-16: not in its month's archive" in messages
         assert messages.count("2026-11 isn't archived yet: its days come from the page") == 1
         assert "2026-11-01: downloading the whole file from the dataset page" in messages
-        assert any(m.startswith("cleaned 2026-11-01_istdaten.csv -> ") for m in messages)
-        assert any(m.startswith("deleted the raw file ") for m in messages)
+        out, csv = dirs.out / "2026-11-01.parquet", dirs.raw / "2026-11-01_istdaten.csv"
+        [cleaned] = [m for m in messages if m.startswith("cleaned 2026-11-01_istdaten.csv")]
+        pattern = rf"cleaned 2026-11-01_istdaten\.csv -> {re.escape(str(out))} in (.+) s"
+        took = re.fullmatch(pattern, cleaned)
+        assert took and float(took.group(1)) < 60  # seconds, not a timestamp
+        assert f"deleted the raw file {csv}" in messages
 
     def test_exactly_workers_downloads_run_at_the_same_time(self, train_source, dirs):
         days = NOVEMBER[:10]
@@ -246,27 +287,41 @@ class TestFetchWeather:
         answers: list[bool] = []
 
         def download_if_changed(url: str, out_path: Path) -> bool:
+            assert url == f"https://x/sma/{self.NAME}"  # the URL listed for the station asked
             out_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(WEATHER_SAMPLE, out_path)
             return answers.pop(0)
 
         monkeypatch.setattr(
-            download, "station_files", lambda station: {self.NAME: "https://x/" + self.NAME}
+            download,
+            "station_files",
+            lambda station: {self.NAME: f"https://x/{station}/{self.NAME}"},
         )
         monkeypatch.setattr(download, "download_if_changed", download_if_changed)
         return answers
 
-    def test_cleaned_when_changed_or_not_cleaned_yet(self, changed, dirs):
+    def test_cleaned_when_changed_or_not_cleaned_yet(self, changed, dirs, debug_logs):
         changed += [True, False, False]
 
         first = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)
         assert names(first.written) == ["sma_h_recent.parquet"]
+        assert f"downloaded {dirs.raw / self.NAME}" in debug_logs.messages
+        assert (dirs.raw / self.NAME).exists()  # kept: its ETag tells if it changed next time
         second = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)  # unchanged, cleaned
         assert second.written == [] and second.skipped == [self.NAME]
+        assert debug_messages(debug_logs)[-1] == (
+            f"{self.NAME}: unchanged on the server and already cleaned"
+        )
 
         (dirs.out / "sma_h_recent.parquet").unlink()
         third = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)  # unchanged, no Parquet
         assert names(third.written) == ["sma_h_recent.parquet"]
+
+    def test_ingest_end_cleans_and_keeps_the_raw_file(self, changed, dirs):
+        changed += [True]
+        report = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, ingest="end")
+        assert names(report.written) == ["sma_h_recent.parquet"]
+        assert (dirs.raw / self.NAME).exists()  # weather files are never deleted
 
     def test_force_forgets_the_etag_and_none_only_downloads(self, monkeypatch, dirs):
         etag = dirs.raw / (self.NAME + ".etag")
@@ -284,13 +339,66 @@ class TestFetchWeather:
         )
         monkeypatch.setattr(download, "download_if_changed", download_if_changed)
 
+        pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, force=True)  # no ETag yet: fine
+        etag.unlink()
         report = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, ingest="none")
         assert names(report.downloaded) == [self.NAME] and report.written == []  # not cleaned
         pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, force=True)
-        assert etag_seen == [False, False]  # force deleted the saved ETag before asking
+        assert etag_seen == [False, False, False]  # force deleted the saved ETag before asking
 
     def test_station_without_hourly_files_is_reported_by_pattern(self, monkeypatch, dirs, caplog):
         monkeypatch.setattr(download, "station_files", lambda station: {"other.csv": "https://x"})
         report = pipeline.fetch_weather("XYZ", 2025, dirs.raw, dirs.out)
         assert report.missing == ["ogd-smn_xyz_h_*.csv"] and report.written == []
         assert warning_messages(caplog) == ["no hourly files for station XYZ"]
+
+    def test_debug_log_names_the_files_and_why_one_is_skipped(self, changed, dirs, debug_logs):
+        changed += [True, False]
+        pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, ingest="none")
+        pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, ingest="none")  # unchanged
+        assert debug_messages(debug_logs) == [
+            f"station sma from 2025: {self.NAME}",
+            f"station sma from 2025: {self.NAME}",
+            f"{self.NAME}: unchanged on the server, not cleaned (ingest none)",
+        ]
+
+    def test_station_list_not_available_is_reported_not_raised(self, monkeypatch, dirs, caplog):
+        def down(station: str) -> dict[str, str]:
+            raise httpx.ConnectError("connection refused")
+
+        monkeypatch.setattr(download, "station_files", down)
+        report = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)
+        assert report.missing == ["ogd-smn_sma_h_*.csv"] and report.written == []
+        assert warning_messages(caplog) == [
+            "not available: the file list of station sma: connection refused"
+        ]
+
+    def test_file_not_available_is_reported_and_the_others_still_cleaned(
+        self, monkeypatch, dirs, caplog
+    ):
+        history = "ogd-smn_sma_h_historical_2020-2029.csv"
+        files = {name: "https://x/" + name for name in (history, self.NAME)}
+
+        def download_if_changed(url: str, out_path: Path) -> bool:
+            if out_path.name == history:
+                raise http_client.DownloadError("HTTP 503 after 4 attempts")
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(WEATHER_SAMPLE, out_path)
+            return True
+
+        monkeypatch.setattr(download, "station_files", lambda station: files)
+        monkeypatch.setattr(download, "download_if_changed", download_if_changed)
+        report = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)
+        assert report.missing == [history] and names(report.written) == ["sma_h_recent.parquet"]
+        assert warning_messages(caplog) == [f"not available: {history}: HTTP 503 after 4 attempts"]
+
+    def test_disk_error_while_downloading_weather_stops_the_run(self, monkeypatch, dirs):
+        def disk_full(url: str, out_path: Path) -> bool:
+            raise http_client.LocalWriteError("no space left on device")
+
+        monkeypatch.setattr(
+            download, "station_files", lambda station: {self.NAME: "https://x/" + self.NAME}
+        )
+        monkeypatch.setattr(download, "download_if_changed", disk_full)
+        with pytest.raises(http_client.LocalWriteError):
+            pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)

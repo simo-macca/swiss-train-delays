@@ -6,7 +6,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
-from samples import TRAINS_SAMPLE, WEATHER_SAMPLE, names
+from samples import TRAINS_SAMPLE, WEATHER_SAMPLE, debug_messages, names
 
 from swiss_train_delays import joined, trains, weather
 
@@ -165,6 +165,20 @@ def test_summary_counts_rows_with_and_without_weather(processed):
     }
 
 
+def test_history_file_fills_hours_the_recent_file_lacks(processed):
+    # sn1 runs on 21.11 around 00:10-00:35 UTC: only a history file covers that hour
+    night = datetime(2026, 11, 21, 0, tzinfo=UTC)
+    history = (
+        clean_weather()
+        .head(1)
+        .with_columns(interval_start=pl.lit(night), interval_end=pl.lit(night + timedelta(hours=1)))
+        .with_columns(air_temp_2m_mean_c=pl.lit(-3.0))
+    )
+    history.write_parquet(processed / "weather" / "sma_h_historical_2020-2029.parquet")
+    sn1 = journey(join_sample(processed), "test:sn1")
+    assert sn1["air_temp_2m_mean_c"].to_list() == [-3.0, -3.0] and sn1["has_weather"].all()
+
+
 def test_recent_file_wins_where_two_weather_files_cover_the_same_hour(processed):
     history = clean_weather().with_columns(precipitation_sum_mm=pl.lit(99.0))
     history.write_parquet(processed / "weather" / "sma_h_historical_2020-2029.parquet")
@@ -200,6 +214,9 @@ def test_another_station_rule_joins_each_row_with_its_station(processed):
     )
     stadelhofen = by_stop.filter(pl.col("stop_name") == "Zürich Stadelhofen").row(0)
     assert stadelhofen[1:3] == ("KLO", -5.0)  # its own station's weather, 06:00 UTC
+    assert joined.summary([processed / "joined" / "2026-11-24.parquet"])["stations"][0] == (
+        "KLO, SMA"
+    )
     others = by_stop.filter(pl.col("stop_name") != "Zürich Stadelhofen")
     assert set(others["weather_station"]) == {"SMA"}
     sma_six = clean_weather().filter(pl.col("interval_start") == at(6, 0))
@@ -219,8 +236,12 @@ def test_rule_that_assigns_a_station_without_weather_is_an_error(processed):
             )
             return rows.with_columns(weather_station=station)
 
-    with pytest.raises(ValueError, match="no hourly weather for station XYZ"):
+    with pytest.raises(ValueError) as error:
         join_sample(processed, ForgetfulRule())
+    assert str(error.value).startswith(
+        "the station rule gave rows a station without weather: "
+        f"no hourly weather for station XYZ in {processed / 'weather'} "
+    )
 
 
 def test_row_without_a_station_gets_empty_weather(processed, caplog):
@@ -252,8 +273,13 @@ def test_row_without_a_station_gets_empty_weather(processed, caplog):
 
 
 def test_missing_station_weather_is_an_error(processed):
-    with pytest.raises(joined.MissingInput, match="no hourly weather for station XYZ"):
+    message = (
+        f"no hourly weather for station XYZ in {processed / 'weather'} "
+        "(download it with: swiss-train-delays download weather --station ...)"
+    )
+    with pytest.raises(joined.MissingInput) as error:
         join_sample(processed, joined.SingleStation("xyz"))
+    assert str(error.value) == message
 
 
 def test_station_name_is_case_insensitive(processed):
@@ -264,15 +290,29 @@ def test_station_name_is_case_insensitive(processed):
 def test_join_all_needs_cleaned_train_days(tmp_path):
     with pytest.raises(joined.MissingInput, match="trains"):
         joined.join_all(tmp_path / "trains", tmp_path / "weather", tmp_path / "joined")
+    (tmp_path / "trains").mkdir()
+    with pytest.raises(joined.MissingInput, match=r"no <YYYY-MM-DD>\.parquet files in "):
+        joined.join_all(tmp_path / "trains", tmp_path / "weather", tmp_path / "joined")
 
 
-def test_joined_day_without_train_day_is_removed(processed):
+def test_join_all_needs_cleaned_weather(processed):
+    for path in (processed / "weather").iterdir():
+        path.unlink()
+    with pytest.raises(joined.MissingInput, match=r"no <station>_h_<period>\.parquet files in "):
+        join_sample(processed)
+
+
+def test_joined_day_without_train_day_is_removed(processed, debug_logs):
     stale = processed / "joined" / "2026-11-01.parquet"  # its train day was deleted since
     stale.parent.mkdir(parents=True)
     stale.write_bytes(b"old")
     (processed / "joined" / "notes.txt").write_text("not a day")  # other files stay
     join_sample(processed)
     assert names(sorted((processed / "joined").iterdir())) == ["2026-11-24.parquet", "notes.txt"]
+    assert debug_messages(debug_logs) == [
+        "joining 1 train days with the weather of ['SMA']",
+        f"removing {stale}: its train day no longer exists",
+    ]
 
 
 def test_join_day_on_its_own_finds_the_stations_itself(processed):
@@ -280,6 +320,22 @@ def test_join_day_on_its_own_finds_the_stations_itself(processed):
     day = processed / "trains" / "2026-11-24.parquet"
     df = joined.join_day(day, hourly, joined.SingleStation()).collect()
     assert df.height == 18 and df["air_temp_2m_mean_c"].count() == 12
+
+
+def test_train_day_without_rows_joins_to_an_empty_day(processed):
+    day = processed / "trains" / "2026-11-24.parquet"
+    full_schema = join_sample(processed).schema
+    pl.read_parquet(day).head(0).write_parquet(day)  # e.g. a day with no S-Bahn data
+    df = join_sample(processed)
+    assert df.height == 0 and df.schema == full_schema  # same columns and types, no rows
+
+
+def test_two_weather_rows_for_one_hour_are_an_error(processed):
+    # hourly_weather keeps one row per station and hour; join_day checks it again
+    hourly = joined.hourly_weather(processed / "weather")
+    day = processed / "trains" / "2026-11-24.parquet"
+    with pytest.raises(pl.exceptions.ComputeError, match="m:1 validation"):
+        joined.join_day(day, pl.concat([hourly, hourly]), joined.SingleStation()).collect()
 
 
 def test_output_keeps_the_day_name(processed):

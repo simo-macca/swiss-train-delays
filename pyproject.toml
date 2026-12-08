@@ -27,6 +27,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "jupyter>=1.1.1",
+    "mutmut>=3.10.0",
     "pre-commit>=4.7.0",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
@@ -53,6 +54,17 @@ typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.mutmut]
+# Mutation testing, run by hand now and then (uv run mutmut run): small deliberate bugs in src/;
+# a bug no test notices ("survived") marks a weak test. Working folder: mutants/
+source_paths = ["src/swiss_train_delays/"]
+pytest_add_cli_args_test_selection = ["tests/"]
+pytest_add_cli_args = ["-p", "no:cacheprovider", "-q"]
+# Not "fork" (the default on macOS/Linux): a worker forked from a process that already ran
+# Polars inherits its thread pool broken and spins until the CPU limit, so every test that
+# touches Polars ends as a false "timeout"
+process_isolation = "forkserver"
 
 [tool.coverage.run]
 # uv run pytest --cov: which code is measured; branch = also every if/else taken both ways

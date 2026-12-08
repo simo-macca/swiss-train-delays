@@ -18,10 +18,12 @@ from swiss_train_delays.trains import (
 )
 
 
-@pytest.fixture(scope="module")
-def cleaned(tmp_path_factory: pytest.TempPathFactory) -> pl.DataFrame:
-    """The train sample cleaned once for the whole module (the tests only read it)."""
-    return pl.read_parquet(ingest(TRAINS_SAMPLE, tmp_path_factory.mktemp("cleaned")))
+@pytest.fixture
+def cleaned(tmp_path: Path) -> pl.DataFrame:
+    """The train sample, cleaned. Once per test, not once per module: mutmut links a function
+    only to the tests that run it, so with a shared fixture only the first test would be run
+    against the mutants of trains.clean."""
+    return pl.read_parquet(ingest(TRAINS_SAMPLE, tmp_path / "cleaned"))
 
 
 def journey(df: pl.DataFrame, journey_id: str) -> pl.DataFrame:
@@ -40,6 +42,34 @@ def sample_variant(tmp_path: Path, name: str, replace: dict[str, str]) -> Path:
     return path
 
 
+def stop_row(
+    journey_id: str,
+    bpuic: str,
+    name: str,
+    arr: str,
+    dep: str,
+    product: str = "Zug",
+    flags: str = "false",
+) -> str:
+    """One IstDaten row on 24.11.2026: an S-Bahn stop with scheduled times only ("07:24" or "")."""
+
+    def time(t: str) -> str:
+        return f"24.11.2026 {t}" if t else ""
+
+    return ";".join(
+        ["24.11.2026", journey_id, "85:11", "SBB", "SBB", product, "1", "S1", "", "S", flags, flags]
+        + [bpuic, name, time(arr), "", "", time(dep), "", "", flags, ""]
+    )
+
+
+def write_day(tmp_path: Path, rows: list[str]) -> Path:
+    """A daily CSV with the sample's header and the given rows."""
+    header = TRAINS_SAMPLE.read_text(encoding="utf-8").splitlines()[0]
+    path = tmp_path / "2026-11-24_istdaten.csv"
+    path.write_text("\n".join([header, *rows]) + "\n", encoding="utf-8")
+    return path
+
+
 @pytest.mark.parametrize(
     ("bpuic", "stop_id"),
     [
@@ -48,6 +78,10 @@ def sample_variant(tmp_path: Path, name: str, replace: dict[str, str]) -> Path:
         pytest.param("ch:1:sloid:3000:0:1", 8503000, id="Swiss SLOID without the 85 prefix"),
         pytest.param("ch:1:sloid:91000", 8591000, id="Swiss SLOID, 5-digit number"),
         pytest.param("ch:1:sloid:1300133:0:5", 1300133, id="foreign SLOID with a full code"),
+        pytest.param("ch:1:sloid:99999", 8599999, id="largest Swiss SLOID number (5 digits)"),
+        pytest.param("ch:1:sloid:100000", 100000, id="6 digits: taken as a full code"),
+        pytest.param("ch:1:sloid:99999999999", None, id="too long for a stop code"),
+        pytest.param("85030001", None, id="8 digits: no known format"),
         pytest.param("1300142LUINO1", None, id="unknown foreign format"),
         pytest.param(None, None, id="empty"),
     ],
@@ -133,6 +167,7 @@ def test_ingest_all_processes_only_daily_istdaten_files(tmp_path):
     (raw / "ogd-smn_sma_h_recent.csv").write_text("station_abbr;reference_timestamp\n")
 
     out = ingest_all(raw, tmp_path / "out")
+    assert {p.parent for p in out} == {tmp_path / "out"}
     # The weather file is skipped; files are processed in date order
     assert names(out) == [
         "2026-11-24.parquet",  # named after the day
@@ -143,7 +178,7 @@ def test_ingest_all_processes_only_daily_istdaten_files(tmp_path):
 
 def test_ingest_all_fails_without_daily_files(tmp_path):
     (tmp_path / "ogd-smn_sma_h_recent.csv").write_text("station_abbr;reference_timestamp\n")
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(FileNotFoundError, match=r"no \*_istdaten\.csv files in "):
         ingest_all(tmp_path)  # only a weather CSV: nothing to ingest
 
 
@@ -220,7 +255,7 @@ def test_older_files_without_sloid_column_get_an_empty_one(tmp_path):
 
     df = pl.read_parquet(ingest(old, tmp_path / "out"))
     new = pl.read_parquet(ingest(TRAINS_SAMPLE, tmp_path / "out_new"))
-    assert df.columns == new.columns  # same output columns for every day
+    assert df.schema == new.schema  # same output columns and types for every day
     assert df["sloid"].null_count() == df.height
     assert df.drop("sloid").equals(new.drop("sloid"))
 
@@ -265,6 +300,73 @@ def test_row_order_does_not_depend_on_the_input_order(tmp_path):
     assert from_a.equals(from_b)
     # same scheduled minute: ordered by stop code (8503000 before 8503020)
     assert from_a["stop_id"].to_list()[2:4] == [8503000, 8503020]
+
+
+def test_rows_are_sorted_by_day_journey_and_scheduled_time(cleaned):
+    assert cleaned.select("journey_id", "stop_name").rows() == [
+        ("test:s-dst", "Zürich HB"),  # operating day 24.10
+        ("test:s-dst", "Zürich Oerlikon"),
+        ("test:sn1", "Zürich HB"),  # 21.11
+        ("test:sn1", "Winterthur"),
+        ("test:s-midnight", "Zürich Oerlikon"),  # 24.11, journeys by id
+        ("test:s-midnight", "Zürich Flughafen"),
+        ("test:s-rules", "Zürich HB"),
+        ("test:s-rules", "Zürich Hardbrücke"),
+        ("test:s-rules", "Zürich Altstetten"),
+        ("test:s-rules", "Zürich Wipkingen"),
+        ("test:s-rules", "Zürich Wiedikon"),
+        ("test:s-rules", "Zürich Enge"),
+        ("test:s12", "Winterthur"),
+        ("test:s12", "Zürich Stadelhofen"),
+        ("test:s12", "Zürich HB"),
+        ("test:s12", "Zürich Hardbrücke"),
+        ("test:s12", "Zürich Altstetten"),
+        ("test:s12", "Brugg AG"),
+    ]
+
+
+def test_stops_with_the_same_time_are_ordered_by_each_tie_breaker(tmp_path):
+    # Written in the wrong order on purpose; each pair differs in one tie-breaker only
+    rows = [
+        stop_row("test:tie", "8503006", "no scheduled time", "", ""),
+        stop_row("test:tie", "850301002", "same stop, track 2", "07:24", "07:50"),
+        stop_row("test:tie", "850301001", "same stop, track 1", "07:24", "07:50"),
+        stop_row("test:tie", "8503020", "stop 8503020", "07:24", "07:40"),
+        stop_row("test:tie", "ch:1:sloid:3000", "stop 8503000", "07:24", "07:40"),
+        stop_row("test:tie", "8503000", "leaves 07:30", "07:24", "07:30"),
+        stop_row("test:tie", "8503020", "leaves 07:26", "07:24", "07:26"),
+        stop_row("test:tie", "8503003", "arrives 07:20", "07:20", "07:59"),
+    ]
+    df = pl.read_parquet(ingest(write_day(tmp_path, rows), tmp_path / "out"))
+    assert df["stop_name"].to_list() == [
+        "arrives 07:20",  # the arrival counts, not the later departure
+        "leaves 07:26",  # same arrival: the earlier departure first
+        "leaves 07:30",
+        "stop 8503000",  # same times: the lower stop code first
+        "stop 8503020",
+        "same stop, track 1",  # same stop: by the raw BPUIC
+        "same stop, track 2",
+        "no scheduled time",  # last in its journey
+    ]
+
+
+def test_only_trains_count_even_with_an_sbahn_category(tmp_path):
+    rows = [
+        stop_row("test:train", "8503000", "Zürich HB", "07:24", "07:26"),
+        stop_row("test:bus", "8503000", "Zürich HB", "07:24", "07:26", product="Bus"),
+    ]
+    df = pl.read_parquet(ingest(write_day(tmp_path, rows), tmp_path / "out"))
+    assert df["journey_id"].to_list() == ["test:train"]
+
+
+def test_empty_flags_mean_false(tmp_path):
+    rows = [stop_row("test:s", "8503000", "Zürich HB", "07:24", "07:26", flags="")]
+    df = pl.read_parquet(ingest(write_day(tmp_path, rows), tmp_path / "out"))
+    assert df.select("is_extra_journey", "is_cancelled", "is_pass_through").row(0) == (
+        False,
+        False,
+        False,
+    )
 
 
 def test_local_to_utc_turns_clock_change_times_into_null():

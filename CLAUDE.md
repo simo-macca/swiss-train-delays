@@ -14,6 +14,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - `uv sync`: install dependencies and the `swiss-train-delays` command (`[project.scripts]` in `pyproject.toml`; `python -m swiss_train_delays` works the same)
 - `uv run pre-commit install`: once per clone, installs the git hooks
 - `uv run pytest`: tests (always allowed); `uv run pytest --cov`: the same with test coverage, which fails below 90% (`[tool.coverage]` in `pyproject.toml`; CI runs this form)
+- `uv run mutmut run`: mutation testing (long, many processes): only when I ask for it; results with `uv run mutmut results`
 - `uv run ruff check .`, `uv run ruff format --check .` and `uv run pyright` (type check, settings in `pyproject.toml`): read-only checks (always allowed)
 - `uv run pre-commit run markdownlint-cli2 --all-files`: Markdown style check; the hook runs with `--fix`, so it also corrects what it can (like `ruff format`, only at the end before pushing)
 - `uv run ruff format .`: formatter, only at the end before pushing (the `ruff-format` hook also formats the staged files on each commit)

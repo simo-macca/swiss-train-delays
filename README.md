@@ -68,7 +68,7 @@ uv run swiss-train-delays download trains --from 2026-10-01 --to 2026-10-31
 
 - **Trains:** every day from `--from` (default: 2025-07-13, the first IstDaten v2 day, so the whole history) to `--to` (default: yesterday). A day of an archived month is read out of the monthly ZIP (~50 MB, ~2 s); a day of a month not archived yet comes from the dataset page as the whole CSV (~660 MB, ~15 s).
 - **Weather:** the hourly files of `--station` covering `--from` until now. A file is only downloaded again when it changed on the server (its ETag is kept next to it as `.etag`).
-- **Skipped and missing days:** days whose Parquet already exists are skipped. Days that aren't published (yet) or fail after 4 attempts are listed as not available, with a warning, and the run goes on; running the same command again fetches only what is still missing.
+- **Skipped and missing days:** days whose Parquet already exists are skipped. Days that aren't published (yet) or fail after 4 attempts are listed as not available, with a warning, and the run goes on; running the same command again fetches only what is still missing. The same holds for weather: a station file list or a file that can't be downloaded (server unreachable, an error page instead of data) is listed as not available, with a warning, and the run goes on. A station MeteoSwiss doesn't know (e.g. a typo in `--station`) stops the run with an error before anything is downloaded, also with `download all`; a disk error stops it too.
 
 | Option | Default | What it does |
 | --- | --- | --- |
@@ -140,7 +140,7 @@ Without a key everything works: the daily files are found through the links on t
 
 5. Run the download as usual; the key is read from `.env` automatically (with [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/)) and never shows up in logs or error messages. `.env` is git-ignored and must never be committed; a variable already set in your shell wins over `.env`.
 
-Limits per key (from the provider): 50 requests per minute and 20,000 per day; a run makes one CKAN request.
+Limits per key (from the provider): 50 requests per minute and 20,000 per day; a run makes one CKAN request. If the CKAN API fails (e.g. a key that is wrong or expired) or lists no daily file, the run uses the dataset page instead and says so in a warning; the key never appears in the output.
 
 ## Development
 
@@ -163,6 +163,18 @@ uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run 
 Or all hooks at once: `uv run pre-commit run --all-files`.
 
 Test coverage: `uv run pytest --cov` runs the tests and lists, per module, the lines and branches no test reaches; it fails below 90% (settings in `pyproject.toml`, `[tool.coverage]`). A plain `uv run pytest` skips the measurement. For a browsable report: `uv run pytest --cov --cov-report=html`, then open `htmlcov/index.html`.
+
+Mutation testing checks how good the tests are, not only how much they run: it makes small deliberate bugs in `src/` (e.g. `<` instead of `<=`) and runs the tests against each one. A bug no test notices ("survived") points at a weak test or a missing corner case. It runs the tests thousands of times, so it is run by hand now and then (before merging a big change, after writing many tests), not in CI or the hooks; settings in `pyproject.toml` (`[tool.mutmut]`), its working folder `mutants/` is git-ignored. A "timeout" counts as caught: the bug made a test hang. mutmut's default way of starting its workers (fork) breaks Polars and makes every test that uses it time out, so the project uses `process_isolation = "forkserver"`; if many mutants of one module time out at once, check that first. On a Mac, mutants that only change the case of a file name survive (the disk ignores case); they are harmless.
+
+```bash
+uv run mutmut run
+```
+
+```bash
+uv run mutmut results
+```
+
+`uv run mutmut browse` shows each surviving bug next to the code. Not every survivor needs a test: some change nothing that matters (e.g. an HTTP header name in another case, which HTTP ignores); the last run's judgements are in `.claude/context/decisions.md` (2026-12-08, test audit).
 
 ## Status
 

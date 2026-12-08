@@ -37,6 +37,15 @@ def debug_logs(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
 
 
 @pytest.fixture(autouse=True)
+def downloads_not_stopped():
+    """The global stop flag (set on Ctrl-C) is clear at the start and end of every test, so a
+    test that fails while it is set can't make later tests fail."""
+    http_client.stop_downloads.clear()
+    yield
+    http_client.stop_downloads.clear()
+
+
+@pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     """Fail any test that would reach a real server: the shared client gets a transport that
     raises. Tests that need HTTP use the `server` fixture below instead.

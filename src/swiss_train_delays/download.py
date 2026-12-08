@@ -61,6 +61,11 @@ class NotArchived(DownloadError):
     """The month's archive ZIP doesn't exist (yet): HTTP 404 on the archive server."""
 
 
+class UnknownStation(ValueError):
+    """MeteoSwiss has no station with this abbreviation (HTTP 404 on its STAC item): a mistake
+    in the command, not a server problem, so it stops the run."""
+
+
 # --- Trains -----------------------------------------------------------------------------------
 
 
@@ -103,14 +108,27 @@ def daily_files_from_ckan(package: dict) -> dict[date, str]:
 
 
 def list_daily_files() -> dict[date, str]:
-    """The daily files currently on the dataset page: CKAN API with a key, else the page."""
+    """The daily files currently on the dataset page: CKAN API with a key, else the page.
+
+    If the CKAN API fails (e.g. a key that is wrong or expired: HTTP 401/403, or an answer in
+    an unexpected form) or lists no daily file at all, the page is used instead, with a warning
+    that never shows the key.
+    """
     key = Settings().otd_ckan_key  # shell variable or .env
     if key:
         logger.debug("listing the daily files with the CKAN API (OTD_CKAN_KEY is set)")
         headers = {"Authorization": f"Bearer {key.get_secret_value()}"}
-        package = fetch_json(CKAN_PACKAGE, headers)
-        return daily_files_from_ckan(package)
-    logger.debug("listing the daily files from the dataset page (no OTD_CKAN_KEY)")
+        try:
+            files = daily_files_from_ckan(fetch_json(CKAN_PACKAGE, headers))
+        except (httpx.HTTPError, DownloadError, ValueError, KeyError, TypeError) as e:
+            logger.warning("CKAN API not usable (%s), using the dataset page instead", e)
+        else:
+            if files:
+                return files
+            # e.g. the answer's format changed so no name matches any more
+            logger.warning("CKAN API listed no daily files, using the dataset page instead")
+    else:
+        logger.debug("listing the daily files from the dataset page (no OTD_CKAN_KEY)")
     return daily_files_from_page(fetch_text(DATASET_PAGE))
 
 
@@ -164,9 +182,24 @@ def archive_day(day: date, out_dir: Path) -> Path | None:
 
 
 def station_files(station: str) -> dict[str, str]:
-    """Map file name -> download URL for every file of a station (STAC item assets)."""
-    item = fetch_json(STAC_ITEM.format(station.lower()))
-    return {name: asset["href"] for name, asset in item["assets"].items()}
+    """Map file name -> download URL for every file of a station (STAC item assets).
+
+    Raises UnknownStation for a station MeteoSwiss doesn't have, DownloadError for an answer
+    that isn't the expected JSON (e.g. an HTML error page), so the run can report it.
+    """
+    url = STAC_ITEM.format(station.lower())
+    try:
+        item = fetch_json(url)
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 404:
+            raise UnknownStation(f"MeteoSwiss has no station {station!r} ({url}: HTTP 404)") from e
+        raise
+    except ValueError as e:  # not JSON
+        raise DownloadError(f"{url}: the answer is not JSON ({e})") from e
+    try:
+        return {name: asset["href"] for name, asset in item["assets"].items()}
+    except (KeyError, TypeError, AttributeError) as e:
+        raise DownloadError(f"{url}: unexpected answer ({e!r})") from e
 
 
 def hourly_files(files: dict[str, str], station: str, first_year: int) -> dict[str, str]:
