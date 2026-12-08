@@ -155,7 +155,9 @@ def test_day_with_all_its_weather_logs_nothing(processed, caplog):
 
 def test_summary_counts_rows_with_and_without_weather(processed):
     [path] = joined.join_all(processed / "trains", processed / "weather", processed / "joined")
-    assert joined.summary([path]).row(0, named=True) == {
+    summary = joined.summary([path])
+    assert set(joined.SUMMARY_CHECKS) <= set(summary.columns)  # what a long table filters on
+    assert summary.row(0, named=True) == {
         "file": "2026-11-24.parquet",
         "rows": 18,
         "with_weather": 12,  # s12 (6) and s-rules (6)

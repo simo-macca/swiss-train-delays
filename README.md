@@ -81,7 +81,7 @@ uv run swiss-train-delays download trains --from 2026-10-01 --to 2026-10-31
 | `--no-join` | off | don't join trains with weather at the end (otherwise done whenever the run wrote cleaned files) |
 | `--raw-dir` / `--staged-dir` / `--out-dir` | `data/raw`, `data/staged`, `data/processed` | root folders; each dataset has its own subfolder |
 
-- **Output:** the result (files written, summary tables, counts) goes to stdout; progress and warnings are logged to stderr with the time, e.g. `21:06:23 WARNING not available: 2026-11-24: ...`. So `> result.txt` keeps only the result.
+- **Output:** the result (summary tables, counts) goes to stdout; a table longer than 20 rows shows only the files worth a look (e.g. train days with implausible delays), each file written is listed with `-v`; progress and warnings are logged to stderr with the time, e.g. `21:06:23 WARNING not available: 2026-11-24: ...`. So `> result.txt` keeps only the result.
 - **Debug messages:** `-v` / `--verbose`, given before the command (`uv run swiss-train-delays -v download trains --from ...`), also logs why the run does what it does: which days are already done, whether a day comes from the archive or the dataset page, which months aren't archived yet, what is unchanged on the server, how long each cleaning takes. Each line then names its module. The API key never appears.
 - **One run at a time:** a second `download` or clean command on the same `--raw-dir` stops at once with "another run is already working on ...", because two runs would write the same files. The lock (`<raw-dir>/.run.lock`) is released when a run ends, also after a crash or Ctrl-C (macOS and Linux; on Windows runs aren't locked).
 

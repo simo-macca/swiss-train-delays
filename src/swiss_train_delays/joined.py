@@ -47,6 +47,7 @@ logger = logging.getLogger(__name__)
 OUT_DIR = PROCESSED_DIR / "joined"
 TRAINS_DIR = trains.OUT_DIR
 WEATHER_DIR = weather.OUT_DIR
+SUMMARY_CHECKS = ("without_time", "weather_missing")  # days worth a look (summary)
 DEFAULT_STATION = "SMA"  # Zürich / Fluntern, the only station so far (NOTES.md, Q5)
 KEY_COLUMNS = ["weather_station", "weather_hour"]
 PARAMETER_COLUMNS = [name for name, _ in weather.PARAMETERS.values()]  # added by the join

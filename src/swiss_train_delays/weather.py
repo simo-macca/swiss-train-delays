@@ -30,6 +30,7 @@ FILE_PATTERN = "ogd-smn_*_h_*.csv"  # shown in messages and the command line hel
 HOURLY_FILE = re.compile(r"^ogd-smn_[a-z0-9]+_h_.+\.csv$", re.IGNORECASE)
 
 TIMESTAMP_FORMAT = "%d.%m.%Y %H:%M"  # UTC, end of the hour
+SUMMARY_CHECKS = ("missing_hours",)  # files worth a look (summary)
 
 # MeteoSwiss parameter code -> (English column name with unit, Polars type).
 # Names and units from ogd-smn_meta_parameters.csv; Int32 where the list says "Integer".

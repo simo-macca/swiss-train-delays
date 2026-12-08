@@ -17,8 +17,9 @@ per dataset. `join` adds the weather of each train row's hour to every cleaned t
 (<out-dir>/joined/; see joined.py). Settings such as OTD_CKAN_KEY come from the shell or a
 local .env (settings.py).
 
-Output: the result (files written, summary tables, counts) goes to stdout; progress and
-warnings are logged to stderr with the time (see _setup_logging); errors stop with exit code 2.
+Output: the result (summary tables, counts) goes to stdout; progress and warnings are logged to
+stderr with the time (see _setup_logging), each file written at DEBUG (-v); errors stop with exit
+code 2. A long summary table shows only the rows worth a look (common.print_table).
 """
 
 import logging
@@ -127,6 +128,13 @@ def _setup_logging(
     logging.getLogger(PACKAGE_LOGGER).setLevel(logging.DEBUG if verbose else logging.INFO)
 
 
+def _log_written(paths: list[Path]) -> None:
+    """Each file written, at DEBUG: with hundreds of days one line per file is noise, and the
+    summary table already names every file (or says how many)."""
+    for path in paths:
+        logger.debug("wrote %s", path)
+
+
 def _fail(message: str) -> NoReturn:
     """Print an error like a usage error and stop with exit code 2."""
     typer.echo(f"Error: {message}", err=True)
@@ -152,8 +160,8 @@ def _one_run_at_a_time(raw_dir: Path) -> Iterator[None]:
 def _clean(
     name: str, csv: Path | None, raw_dir: Path, staged_dir: Path, out_dir: Path
 ) -> list[Path]:
-    """Clean one file (csv) or all files of one dataset, print what was written and the summary;
-    returns the files written."""
+    """Clean one file (csv) or all files of one dataset, print the summary; returns the files
+    written."""
     dataset = DATASETS[name]
     try:
         if csv is None:
@@ -162,9 +170,8 @@ def _clean(
             out_paths = [dataset.ingest(csv, out_dir / name, staged_dir / name)]
     except FileNotFoundError as e:  # no matching files, missing folder or CSV
         _fail(str(e))
-    for out_path in out_paths:
-        typer.echo(f"wrote {out_path}")
-    print_table(dataset.summary(out_paths))
+    _log_written(out_paths)
+    print_table(dataset.summary(out_paths), dataset.SUMMARY_CHECKS)
     return out_paths
 
 
@@ -246,9 +253,9 @@ def join(
             )
         except (joined.MissingInput, ValueError) as e:  # an input missing, a station without data
             _fail(str(e))
-    for out_path in written:
-        typer.echo(f"wrote {out_path}")
-    print_table(joined.summary(written))
+    _log_written(written)
+    print_table(joined.summary(written), joined.SUMMARY_CHECKS)
+    typer.echo(f"joined: {len(written)} days in {out_dir / 'joined'}")
 
 
 @app.command(help="Download raw files, clean them, then join trains with weather.")
@@ -342,12 +349,11 @@ def _check_station(station: str) -> None:
 
 
 def _print_report(name: str, report: pipeline.Report) -> None:
-    """The files written, the summary table and one count line, e.g.
+    """The summary table and one count line, e.g.
     `trains: 3 downloaded, 3 cleaned, 0 already there, 1 not available (2026-11-24)`."""
-    for out_path in report.written:
-        typer.echo(f"wrote {out_path}")
+    _log_written(report.written)
     if report.written:
-        print_table(DATASETS[name].summary(report.written))
+        print_table(DATASETS[name].summary(report.written), DATASETS[name].SUMMARY_CHECKS)
     missing = f" ({', '.join(report.missing)})" if report.missing else ""
     typer.echo(
         f"{name}: {len(report.downloaded)} downloaded, {len(report.written)} cleaned, "

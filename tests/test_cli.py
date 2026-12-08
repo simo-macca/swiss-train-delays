@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from samples import TRAINS_SAMPLE, WEATHER_SAMPLE, names, warning_messages
+from samples import TRAINS_SAMPLE, WEATHER_SAMPLE, debug_messages, names, warning_messages
 from typer.testing import CliRunner, Result
 
 from swiss_train_delays import cli, download, joined, pipeline, trains, weather
@@ -103,6 +103,7 @@ def test_join_adds_the_weather_and_prints_the_summary(raw_dir, tmp_path):
     assert result.exit_code == 0, result.output
     assert names((out / "joined").iterdir()) == ["2026-11-24.parquet"]
     assert "with_weather" in result.output and "SMA" in result.output
+    assert result.stdout.splitlines()[-1] == f"joined: 1 days in {out / 'joined'}"
 
 
 def test_join_with_a_station_not_downloaded_gives_an_error(raw_dir, tmp_path):
@@ -112,12 +113,16 @@ def test_join_with_a_station_not_downloaded_gives_an_error(raw_dir, tmp_path):
     assert result.exit_code == 2 and "no hourly weather for station XYZ" in result.output
 
 
-def test_one_dataset_one_file(raw_dir, tmp_path):
+def test_one_dataset_one_file(raw_dir, tmp_path, caplog):
     out = tmp_path / "processed"
-    result = run("weather", raw_dir / "weather" / "ogd-smn_sma_h_recent.csv", "--out-dir", out)
+    csv = raw_dir / "weather" / "ogd-smn_sma_h_recent.csv"
+    result = run("-v", "weather", csv, "--out-dir", out)
     assert result.exit_code == 0, result.output
     assert names(out.rglob("*.parquet")) == ["sma_h_recent.parquet"]
-    assert f"wrote {out / 'weather' / 'sma_h_recent.parquet'}" in result.output.splitlines()
+    # each file written is a debug message, not a result line; the table names the file
+    assert f"wrote {out / 'weather' / 'sma_h_recent.parquet'}" in debug_messages(caplog)
+    assert "wrote" not in result.stdout and "sma_h_recent.parquet" in result.stdout
+    assert "shape:" not in result.stdout  # the Polars shape line is hidden
 
 
 def test_one_train_file_is_staged_first(raw_dir, tmp_path):
@@ -304,12 +309,12 @@ def test_unexpected_error_in_the_automatic_join_stops_the_command(
     assert result.exit_code != 0 and isinstance(result.exception, FileNotFoundError)
 
 
-def test_download_prints_the_written_files_and_their_summary(fake_pipeline, tmp_path):
+def test_download_prints_the_summary_and_logs_the_written_files(fake_pipeline, tmp_path, caplog):
     cleaned = trains.ingest(TRAINS_SAMPLE, tmp_path / "out")  # a real cleaned file to summarise
     fake_pipeline.reports["fetch_trains"] = pipeline.Report(written=[cleaned])
-    result = run("download", "trains", "--from", "2026-11-24", "--to", "2026-11-24")
+    result = run("-v", "download", "trains", "--from", "2026-11-24", "--to", "2026-11-24")
     assert result.exit_code == 0, result.output
-    assert f"wrote {cleaned}" in result.output
+    assert f"wrote {cleaned}" in debug_messages(caplog) and "wrote" not in result.stdout
     assert "share_delayed" in result.output and "trains_sample.parquet" in result.output
     assert "trains: 0 downloaded, 1 cleaned" in result.output
 

@@ -72,6 +72,7 @@ COLUMNS: dict[str, str] = {
 KEY_COLUMNS = ["operating_day", "journey_id", "stop_id"]
 LABEL_COLUMNS = ["arr_delay_min", "is_delayed"]
 FLAG_COLUMNS = ["has_clock_change_time", "is_implausible_delay"]  # why a label is missing
+SUMMARY_CHECKS = ("clock_change_rows", "implausible_delays")  # days worth a look (summary)
 # Output: key columns, then the COLUMNS order, then the label, then the flags
 OUTPUT_COLUMNS = [
     *KEY_COLUMNS,
