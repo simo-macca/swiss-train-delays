@@ -41,6 +41,11 @@ def test_daily_files_from_page_and_ckan():
         {"name": per_language, "identifier": "2026-11-24_IstDaten.csv", "url": DAILY_URL},
         {"name": "2026-11-25_IstDaten.csv", "url": DAILY_URL.replace("11-24", "11-25")},
         {"identifier": "2026-11-26_istdaten.csv", "url": DAILY_URL.replace("11-24", "11-26")},
+        {  # every language empty: the identifier is used
+            "name": {"de": "", "en": ""},
+            "identifier": "2026-11-28_IstDaten.csv",
+            "url": DAILY_URL.replace("11-24", "11-28"),
+        },
         {"name": {"de": "readme.pdf"}, "url": "https://x/readme.pdf"},
         {"name": "2026-11-27_IstDaten.csv"},  # no url: skipped
         {"name": "latest_istdaten.csv", "url": "https://x/latest"},  # no date: skipped
@@ -50,6 +55,7 @@ def test_daily_files_from_page_and_ckan():
         date(2026, 11, 24): DAILY_URL,
         date(2026, 11, 25): DAILY_URL.replace("11-24", "11-25"),
         date(2026, 11, 26): DAILY_URL.replace("11-24", "11-26"),
+        date(2026, 11, 28): DAILY_URL.replace("11-24", "11-28"),
     }
 
 
@@ -149,6 +155,7 @@ def test_server_without_range_support_is_rejected_before_reading(monkeypatch):
 
 def test_hourly_files_picks_recent_and_needed_decades():
     names = [
+        "ogd-smn_klo_h_recent.csv",  # another station first: skipped, the list goes on
         "ogd-smn_sma_h_recent.csv",
         "ogd-smn_sma_h_now.csv",
         "ogd-smn_sma_h_historical_2010-2019.csv",
@@ -157,7 +164,9 @@ def test_hourly_files_picks_recent_and_needed_decades():
         "ogd-smn_sma_t_recent.csv",
     ]
     files = {n: f"https://x/{n}" for n in names}
-    assert sorted(download.hourly_files(files, "SMA", 2025)) == [
+    chosen = download.hourly_files(files, "SMA", 2025)
+    assert chosen["ogd-smn_sma_h_recent.csv"] == files["ogd-smn_sma_h_recent.csv"]  # with its URL
+    assert sorted(chosen) == [
         "ogd-smn_sma_h_historical_2020-2029.csv",
         "ogd-smn_sma_h_recent.csv",
     ]
@@ -228,14 +237,20 @@ def test_only_links_count_on_the_dataset_page():
 
 
 @pytest.mark.parametrize(
-    "ckan_answer",
+    ("ckan_answer", "reason"),
     [
-        pytest.param(401, id="key wrong or expired"),
-        pytest.param(b'{"result": {}}', id="answer in an unexpected form"),
-        pytest.param(b'{"result": {"resources": []}}', id="lists no daily file"),
+        pytest.param(401, "not usable (Client error '401 Unauthorized'", id="key wrong or expired"),
+        pytest.param(
+            b'{"result": {}}', "not usable ('resources')", id="answer in an unexpected form"
+        ),
+        pytest.param(
+            b'{"result": {"resources": []}}', "listed no daily files", id="lists no daily file"
+        ),
     ],
 )
-def test_failing_ckan_api_falls_back_to_the_dataset_page(server, monkeypatch, caplog, ckan_answer):
+def test_failing_ckan_api_falls_back_to_the_dataset_page(
+    server, monkeypatch, caplog, ckan_answer, reason
+):
     server.files[download.DATASET_PAGE] = f'<a href="{DAILY_URL}">'.encode()
     if isinstance(ckan_answer, int):
         server.fail_next = [ckan_answer]
@@ -244,7 +259,8 @@ def test_failing_ckan_api_falls_back_to_the_dataset_page(server, monkeypatch, ca
     monkeypatch.setenv("OTD_CKAN_KEY", "secret-key-123")
     assert list(download.list_daily_files()) == [date(2026, 11, 24)]  # from the page
     [warning] = warning_messages(caplog)
-    assert warning.startswith("CKAN API") and warning.endswith("using the dataset page instead")
+    assert warning.startswith(f"CKAN API {reason}")  # the reason, so the cause can be fixed
+    assert warning.endswith("using the dataset page instead")
     assert "secret-key-123" not in caplog.text
 
 

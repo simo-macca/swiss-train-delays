@@ -117,6 +117,15 @@ def test_one_dataset_one_file(raw_dir, tmp_path):
     result = run("weather", raw_dir / "weather" / "ogd-smn_sma_h_recent.csv", "--out-dir", out)
     assert result.exit_code == 0, result.output
     assert names(out.rglob("*.parquet")) == ["sma_h_recent.parquet"]
+    assert f"wrote {out / 'weather' / 'sma_h_recent.parquet'}" in result.output.splitlines()
+
+
+def test_one_train_file_is_staged_first(raw_dir, tmp_path):
+    csv = raw_dir / "trains" / "2026-11-24_istdaten.csv"
+    staged = tmp_path / "staged"
+    result = run("trains", csv, "--staged-dir", staged, "--out-dir", tmp_path / "out", "--no-join")
+    assert result.exit_code == 0, result.output
+    assert names((staged / "trains").iterdir()) == ["2026-11-24.parquet"]
 
 
 @pytest.mark.parametrize(
@@ -174,6 +183,8 @@ def test_missing_folder_or_files_give_an_error_message(raw_dir):
         f.unlink()
     result = run("trains", "--all", "--raw-dir", raw_dir)  # trains/ is empty, nothing staged
     assert result.exit_code == 2 and "no *_istdaten.csv files" in result.output
+    assert result.stderr.startswith("Error: no *_istdaten.csv files")  # on stderr, not stdout
+    assert result.stdout == ""
 
     result = run("weather", "--all", "--raw-dir", raw_dir / "nowhere")  # no weather/ folder
     assert result.exit_code == 2
@@ -224,16 +235,16 @@ def test_download_weather_passes_station_year_and_options(fake_pipeline):
 
 
 def test_download_all_runs_trains_then_weather_and_reports_both(fake_pipeline):
-    report = pipeline.Report(missing=["2026-11-24"], skipped=["2026-11-23"])
+    report = pipeline.Report(missing=["2026-11-23", "2026-11-24"])
     fake_pipeline.reports["fetch_trains"] = report
     result = run("download", "all", "--from", "2026-11-23", "--to", "2026-11-24")
     assert result.exit_code == 0, result.output
     assert [name for name, _, _ in fake_pipeline.calls] == ["fetch_trains", "fetch_weather"]
-    assert (
-        "trains: 0 downloaded, 0 cleaned, 1 already there, 1 not available (2026-11-24)"
-        in result.output
-    )
-    assert "weather: 0 downloaded, 0 cleaned, 0 already there, 0 not available" in result.output
+    assert result.output.splitlines() == [
+        "trains: 0 downloaded, 0 cleaned, 0 already there, 2 not available "
+        "(2026-11-23, 2026-11-24)",
+        "weather: 0 downloaded, 0 cleaned, 0 already there, 0 not available",
+    ]
 
 
 @pytest.mark.parametrize("command", [["all"], ["trains", "--all"]], ids=["all", "trains --all"])

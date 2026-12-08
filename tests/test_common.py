@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import polars as pl
 import pytest
 from samples import names, warning_messages
@@ -21,6 +23,44 @@ def test_write_parquet_writes_the_final_file(tmp_path):
     out = write_parquet(pl.DataFrame({"x": [1]}), tmp_path / "sub" / "day.parquet")
     assert pl.read_parquet(out)["x"].to_list() == [1]
     assert names(out.parent.iterdir()) == ["day.parquet"]
+
+
+def test_write_parquet_writes_next_to_the_output(monkeypatch, tmp_path):
+    # same folder, so the final move is a rename on one disk, never a half-copied file
+    real_mkdtemp, made = common.tempfile.mkdtemp, []
+
+    def mkdtemp(**options) -> str:
+        made.append(real_mkdtemp(**options))
+        return made[-1]
+
+    monkeypatch.setattr(common.tempfile, "mkdtemp", mkdtemp)
+    write_parquet(pl.DataFrame({"x": [1]}), tmp_path / "day.parquet")
+    [tmp_dir] = made
+    assert Path(tmp_dir).parent == tmp_path and Path(tmp_dir).name.startswith(".day.parquet.")
+
+
+@pytest.mark.parametrize(
+    ("folder", "message"),
+    [
+        pytest.param(
+            "missing", "folder {dir} not found (expected *.csv files there)", id="no folder"
+        ),
+        pytest.param(".", "no *.csv files in {dir}", id="no matching file"),
+    ],
+)
+def test_find_files_says_what_it_expected(tmp_path, folder: str, message: str):
+    folder_path = tmp_path / folder
+    (tmp_path / "notes.txt").touch()
+    with pytest.raises(FileNotFoundError) as error:
+        common.find_files(folder_path, lambda name: name.endswith(".csv"), "*.csv")
+    assert str(error.value) == message.format(dir=folder_path)
+
+
+def test_print_table_shows_every_row_and_long_names(capsys):
+    long_name = "ogd-smn_sma_h_historical_2020-2029_with_a_long_tail.parquet"  # 59 characters
+    common.print_table(pl.DataFrame({"file": [long_name] + [f"day {i}" for i in range(29)]}))
+    out = capsys.readouterr().out
+    assert long_name in out and "day 28" in out and "…" not in out
 
 
 def test_only_one_run_can_hold_the_lock(tmp_path):
@@ -52,7 +92,12 @@ def test_remove_dir_tries_again_while_a_writer_is_still_busy(monkeypatch, tmp_pa
 def test_remove_dir_gives_up_with_a_warning(monkeypatch, tmp_path, caplog):
     folder = tmp_path / ".day.parquet.tmp"
     folder.mkdir()
-    monkeypatch.setattr(common.shutil, "rmtree", lambda path, ignore_errors=False: None)
+
+    def stuck(path, ignore_errors=False):  # e.g. no permission: rmtree raises unless told not to
+        if not ignore_errors:
+            raise PermissionError(f"can't remove {path}")
+
+    monkeypatch.setattr(common.shutil, "rmtree", stuck)
     common._remove_dir(folder, attempts=3, wait_s=0)  # returns, doesn't raise
     assert folder.exists()
     assert warning_messages(caplog) == [

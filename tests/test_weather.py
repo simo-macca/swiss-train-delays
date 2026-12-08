@@ -70,7 +70,9 @@ def test_non_numeric_value_fails():
 
 def test_duplicate_hour_fails():
     raw = read_weather(WEATHER_SAMPLE)
-    with pytest.raises(ValueError, match="duplicate hours"):
+    # names the station and the hour (end), so the row can be found in the file
+    duplicate = r"duplicate hours: \[\('SMA', datetime\.datetime\(2026, 11, 24, 8, 0,"
+    with pytest.raises(ValueError, match=duplicate):
         clean(pl.concat([raw, raw.head(1)]))
 
 
@@ -102,11 +104,26 @@ def test_summary_counts_missing_hours_per_station(tmp_path):
     klo = raw.filter(pl.col("reference_timestamp") != "24.11.2026 08:00").with_columns(
         station_abbr=pl.lit("KLO")
     )
+    both = clean(pl.concat([raw, klo]))
+    assert both["station"].to_list() == ["KLO"] * 2 + ["SMA"] * 3  # by station, then hour
     path = tmp_path / "two_stations.parquet"
-    clean(pl.concat([raw, klo])).write_parquet(path)
+    both.write_parquet(path)
+    only_sma = tmp_path / "a_one_station.parquet"
+    clean(raw).write_parquet(only_sma)
 
-    s = summary([path])
-    assert s.select("station", "rows", "missing_hours", "empty_parameters").rows() == [
-        ("KLO", 2, 1, 9),
-        ("SMA", 3, 0, 9),
+    s = summary([path, only_sma])
+    first, last = datetime(2026, 11, 24, 7, tzinfo=UTC), datetime(2026, 11, 24, 9, tzinfo=UTC)
+    assert s.rows() == [  # by file, then station
+        ("a_one_station.parquet", "SMA", 3, first, last, 0, 9),
+        ("two_stations.parquet", "KLO", 2, first, last, 1, 9),
+        ("two_stations.parquet", "SMA", 3, first, last, 0, 9),
+    ]
+    assert s.columns == [
+        "file",
+        "station",
+        "rows",
+        "first_end_utc",
+        "last_end_utc",
+        "missing_hours",
+        "empty_parameters",
     ]
