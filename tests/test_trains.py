@@ -7,6 +7,7 @@ import pytest
 from samples import TRAINS_SAMPLE, names  # its test journeys: tests/fixtures/README.md
 
 from swiss_train_delays.trains import (
+    SUMMARY_CHECKS,
     filter_zurich_sbahn,
     ingest,
     ingest_all,
@@ -217,6 +218,7 @@ def test_summary_has_one_row_per_file_with_all_counts(tmp_path):
         "clock_change_rows": 2,  # s-dst
         "implausible_delays": 2,  # s-rules: dated a day off, 16 min early
     }
+    assert set(SUMMARY_CHECKS) <= set(s.columns)  # what a long table filters on
 
 
 def test_march_clock_change_hour_gets_no_label(tmp_path):

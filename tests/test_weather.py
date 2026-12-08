@@ -7,6 +7,7 @@ from samples import WEATHER_SAMPLE
 
 from swiss_train_delays.weather import (
     EXPECTED_HEADER,
+    SUMMARY_CHECKS,
     clean,
     ingest_all,
     read_weather,
@@ -127,3 +128,4 @@ def test_summary_counts_missing_hours_per_station(tmp_path):
         "missing_hours",
         "empty_parameters",
     ]
+    assert set(SUMMARY_CHECKS) <= set(s.columns)  # what a long table filters on

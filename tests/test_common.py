@@ -58,9 +58,42 @@ def test_find_files_says_what_it_expected(tmp_path, folder: str, message: str):
 
 def test_print_table_shows_every_row_and_long_names(capsys):
     long_name = "ogd-smn_sma_h_historical_2020-2029_with_a_long_tail.parquet"  # 59 characters
-    common.print_table(pl.DataFrame({"file": [long_name] + [f"day {i}" for i in range(29)]}))
+    files = [long_name] + [f"day {i}" for i in range(29)]  # longer than FULL_TABLE_ROWS
+    common.print_table(pl.DataFrame({"file": files}))  # no checks: always in full
     out = capsys.readouterr().out
-    assert long_name in out and "day 28" in out and "…" not in out
+    assert long_name in out and "day 28" in out and "…" not in out and "shape" not in out
+
+
+def summary_table(rows: int, flagged: dict[int, int]) -> pl.DataFrame:
+    """A summary with `rows` files; the check column `bad` is above 0 in the rows of `flagged`."""
+    return pl.DataFrame(
+        {
+            "file": [f"day {i:02}" for i in range(rows)],
+            "bad": [flagged.get(i, 0) for i in range(rows)],
+            "other": [0] * rows,
+        }
+    )
+
+
+def test_print_table_in_full_up_to_the_limit(capsys):
+    common.print_table(summary_table(common.FULL_TABLE_ROWS, {3: 1}), ("bad", "other"))
+    out = capsys.readouterr().out
+    assert f"day {common.FULL_TABLE_ROWS - 1:02}" in out and "files" not in out
+
+
+def test_long_table_shows_only_the_rows_to_check(capsys):
+    rows = common.FULL_TABLE_ROWS + 1
+    common.print_table(summary_table(rows, {3: 1, 17: 2}), ("bad", "other"))
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == f"{rows} rows, only the 2 with bad or other above 0:"
+    shown = [line for line in lines if line.startswith("│ day")]
+    assert [line.split()[1:3] for line in shown] == [["day", "03"], ["day", "17"]]
+
+
+def test_long_table_without_rows_to_check_is_one_line(capsys):
+    rows = common.FULL_TABLE_ROWS + 1
+    common.print_table(summary_table(rows, {}), ("bad",))
+    assert capsys.readouterr().out == f"{rows} rows, none with bad above 0\n"
 
 
 def test_only_one_run_can_hold_the_lock(tmp_path):

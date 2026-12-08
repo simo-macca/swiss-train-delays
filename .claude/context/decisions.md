@@ -2,6 +2,14 @@
 
 Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-08: shorter result for long runs (user)
+
+[Why](../../NOTES.md#2026-12-08-shorter-result-for-long-runs-still-on-stdout).
+
+- `common.print_table(df, checks=())`: no shape line (`tbl_hide_dataframe_shape`); above `common.FULL_TABLE_ROWS` (20) rows and with `checks`, only rows where a check column is > 0, after `<n> rows, only the <k> with <a> or <b> above 0:`, or the single line `<n> rows, none with ... above 0`. Without `checks` always in full.
+- Check columns per module, `SUMMARY_CHECKS` (also in the `common.DatasetModule` Protocol): `trains` `clock_change_rows`, `implausible_delays`; `weather` `missing_hours`; `joined` `without_time`, `weather_missing`. Tests check they are columns of each `summary`.
+- `cli._log_written`: `wrote <path>` at DEBUG instead of stdout, in `_clean`, `_print_report` and `join`. `join` now also echoes `joined: <n> days in <dir>`.
+
 ## 2026-12-08: mutation testing setup (user)
 
 [Why](../../NOTES.md#2026-12-08-mutation-testing-in-the-project-run-by-hand).
@@ -113,7 +121,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 - `pipeline.py`: `logger = logging.getLogger(__name__)`; each download at INFO, a day not available or the dataset page down at WARNING. Library modules never configure logging.
 - `cli._setup_logging` (Typer callback): `basicConfig` to stderr at WARNING, format `%(asctime)s %(levelname)s %(message)s`, `datefmt="%H:%M:%S"`; the `swiss_train_delays` logger at INFO. httpx logs every request at INFO (one line per 8 MB range request), so other libraries stay at WARNING.
-- Stays printed on stdout: "wrote ...", `common.print_table`, the final count line. `cli._fail` keeps `typer.echo(err=True)` and exit code 2.
+- Stays printed on stdout: `common.print_table`, the final count line ("wrote ..." too until 2026-12-08, now at DEBUG via `cli._log_written`). `cli._fail` keeps `typer.echo(err=True)` and exit code 2.
 
 ## 2026-12-02: pydantic-settings for .env (user)
 

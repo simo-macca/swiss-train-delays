@@ -4,7 +4,7 @@ import logging
 import shutil
 import tempfile
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Protocol
@@ -16,6 +16,7 @@ STAGED_DIR = Path("data/staged")  # compact copies of the raw files (trains only
 logger = logging.getLogger(__name__)
 
 PROCESSED_DIR = Path("data/processed")  # Parquet output, one subfolder per dataset
+FULL_TABLE_ROWS = 20  # a longer summary table shows only the rows to check (print_table)
 
 
 class DatasetModule(Protocol):
@@ -39,6 +40,10 @@ class DatasetModule(Protocol):
     ) -> list[Path]: ...
 
     def summary(self, parquet_paths: list[Path], /) -> pl.DataFrame: ...
+
+    @property
+    def SUMMARY_CHECKS(self) -> tuple[str, ...]:  # summary columns where above 0 means "look"
+        ...
 
 
 def find_files(raw_dir: str | Path, matches: Callable[[str], bool], what: str) -> list[Path]:
@@ -93,9 +98,25 @@ def _remove_dir(path: Path, attempts: int = 50, wait_s: float = 0.02) -> None:
     logger.warning("could not remove the temporary folder %s; delete it by hand", path)
 
 
-def print_table(df: pl.DataFrame) -> None:
-    """Print a summary table in full: all rows, file names not cut."""
-    with pl.Config(tbl_rows=-1, tbl_width_chars=140, fmt_str_lengths=60):
+def print_table(df: pl.DataFrame, checks: Sequence[str] = ()) -> None:
+    """Print a summary table: file names not cut, no Polars shape line.
+
+    Up to FULL_TABLE_ROWS rows it is printed in full. A longer one (a download of many days)
+    shows only the rows where one of the `checks` columns is above 0, after a line that says
+    so; without `checks` it is printed in full too. It counts rows, not files: the weather
+    summary has one row per file and station.
+    """
+    if checks and df.height > FULL_TABLE_ROWS:
+        flagged = df.filter(pl.any_horizontal(pl.col(c) > 0 for c in checks))
+        which = " or ".join(checks)
+        if flagged.is_empty():
+            print(f"{df.height} rows, none with {which} above 0")
+            return
+        print(f"{df.height} rows, only the {flagged.height} with {which} above 0:")
+        df = flagged
+    with pl.Config(
+        tbl_rows=-1, tbl_width_chars=140, fmt_str_lengths=60, tbl_hide_dataframe_shape=True
+    ):
         print(df)
 
 
