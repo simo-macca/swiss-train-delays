@@ -1,12 +1,13 @@
 # swiss-train-delays
 
-Personal portfolio project: predict train delays in the Zurich S-Bahn area from Swiss open data (opentransportdata.swiss actual data "IstDaten" plus MeteoSwiss weather). Python 3.14, Polars and DuckDB, managed with uv (versions: see `pyproject.toml`). Current stage: the data pipeline is done (download and clean of both datasets, full history since 2025-07-13) and every train row is joined with the weather of its hour (`ROADMAP.md` step 4); next is exploring with the real volume (step 5); no model, database or dashboard yet.
+Personal portfolio project: predict train delays in the Zurich S-Bahn area from Swiss open data (opentransportdata.swiss actual data "IstDaten" plus MeteoSwiss weather). Python 3.14, Polars and DuckDB, managed with uv (versions: see `pyproject.toml`). Current stage: the data pipeline is done (download and clean of both datasets, full history since 2025-07-13) and every train row is joined with the weather of its hour (`personal/ROADMAP.md` step 4); next is exploring with the real volume (step 5); no model, database or dashboard yet.
 
 - Architecture and folder map: `.claude/context/overview.md`
-- Decisions and why, open questions, answers to my questions: `NOTES.md` (newest first, with an index)
+- Decisions and why, open questions, answers to my questions: `personal/NOTES.md` (newest first, with an index)
 - Technical details of each decision, linked to its NOTES entry: `.claude/context/decisions.md`; a new decision gets both
 - Data sources, APIs and one description per type of file: `docs/README.md` (no references to the project code there)
-- Project status table: `README.md`; next steps, order and reasons: `ROADMAP.md`
+- Project status table: `README.md`; next steps, order and reasons: `personal/ROADMAP.md`
+- My personal files (notes, roadmap, the Python practice guide `personal/python-practices/`): `personal/`, git-ignored, never committed (`NOTES.md` and `ROADMAP.md` were removed from the whole git history on 2026-12-09)
 - Python conventions: `.claude/rules/python.md`
 
 ## Commands
@@ -26,14 +27,15 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 ## Must not break
 
 - Never commit `.env` (holds `OTD_CKAN_KEY`; template `.env.example`); the command loads it automatically.
+- Never commit anything under `personal/` (my own files, git-ignored; the `no-data-files` hook refuses it too).
 - Never commit anything under `data/`; never load a full IstDaten CSV (~660 MB) eagerly or into pandas. Use Polars lazy scans or DuckDB.
 - Tests use tiny hand-made fixtures in `tests/fixtures/`, never the real files, and never the network: `tests/conftest.py` makes every real request fail, and HTTP tests use its `server` fixture, an `httpx.MockTransport` fake server behind `http_client._client`.
-- Data questions (region filter, time zones, ID formats) are the user's decisions: record them in `NOTES.md` and ask, don't guess.
+- Data questions (region filter, time zones, ID formats) are the user's decisions: record them in `personal/NOTES.md` and ask, don't guess.
 - Raw files go to `data/raw/<dataset>/`, the compact train copies to `data/staged/trains/`, output to `data/processed/<dataset>/` (`trains`, `weather`), the join to `data/processed/joined/`. Rebuild the output from `data/staged/` rather than downloading again. Analysis and the model read only `data/processed/joined/`; the other layers stay (inputs of the join).
 - Tests run inside their own temporary folder (`tests/conftest.py`), so relative default paths never touch the real `data/`.
 - A new type of data file (not every new download) gets a generic description in `docs/files/`.
 - Markdown: one paragraph or list item per line; break a line only where the structure needs it, never because of a length limit.
 
-Pre-commit hooks (`.pre-commit-config.yaml`): on commit, file hygiene, `ruff check` (no auto-fix), `ruff format`, `markdownlint-cli2` (Markdown style, rules in `.markdownlint-cli2.yaml`, fixes what it can with `--fix`) and a guard that rejects files under `data/`; on push, `pytest`. If `ruff format`, markdownlint or a hygiene hook changes files, the commit stops: re-add the files and commit again.
+Pre-commit hooks (`.pre-commit-config.yaml`): on commit, file hygiene, `ruff check` (no auto-fix), `ruff format`, `markdownlint-cli2` (Markdown style, rules in `.markdownlint-cli2.yaml`, fixes what it can with `--fix`) and a guard that rejects files under `data/` and `personal/`; on push, `pytest`. If `ruff format`, markdownlint or a hygiene hook changes files, the commit stops: re-add the files and commit again.
 
 CI (`.github/workflows/ci.yml`): on every push and pull request, `uv sync --locked`, `ruff check`, `ruff format --check`, `pyright`, markdownlint and `pytest --cov` (at least 90% coverage). No deploy yet.

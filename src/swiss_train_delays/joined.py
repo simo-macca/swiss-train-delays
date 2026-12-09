@@ -7,7 +7,7 @@ the weather parameters of data/processed/weather (English names with units, e.g.
 runs it after every download or cleaning that wrote files, or on its own: `swiss-train-delays
 join` (see `swiss_train_delays.cli`).
 
-How a row finds its weather (why: NOTES.md):
+How a row finds its weather (why: personal/NOTES.md):
 
 1. Its hour: the scheduled arrival, or the scheduled departure at the first stop of a journey
    (no arrival there), truncated to the hour (UTC). A weather row covers interval_start <= t <
@@ -48,7 +48,7 @@ OUT_DIR = PROCESSED_DIR / "joined"
 TRAINS_DIR = trains.OUT_DIR
 WEATHER_DIR = weather.OUT_DIR
 SUMMARY_CHECKS = ("without_time", "weather_missing")  # days worth a look (summary)
-DEFAULT_STATION = "SMA"  # Zürich / Fluntern, the only station so far (NOTES.md, Q5)
+DEFAULT_STATION = "SMA"  # Zürich / Fluntern, the only station so far (personal/NOTES.md, Q5)
 KEY_COLUMNS = ["weather_station", "weather_hour"]
 PARAMETER_COLUMNS = [name for name, _ in weather.PARAMETERS.values()]  # added by the join
 # Cleaned weather files: <station>_h_<period>.parquet, e.g. sma_h_recent.parquet

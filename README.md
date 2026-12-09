@@ -2,7 +2,7 @@
 
 Personal portfolio project: predicting train delays in the Zurich S-Bahn area from Swiss open data (actual train times plus weather).
 
-**Stage:** the data pipeline is done: Zurich S-Bahn trains since 13.07.2025 (the first IstDaten v2 day) and the hourly weather since 2020 are downloaded, cleaned and joined (each train row with the weather of its hour), up to the last run. Next: explore with the real volume ([`ROADMAP.md`](ROADMAP.md), step 5). No model yet.
+**Stage:** the data pipeline is done: Zurich S-Bahn trains since 13.07.2025 (the first IstDaten v2 day) and the hourly weather since 2020 are downloaded, cleaned and joined (each train row with the weather of its hour), up to the last run. Next: explore with the real volume. No model yet.
 
 ## Quick start
 
@@ -150,7 +150,7 @@ Install the git hooks once per clone:
 uv run pre-commit install
 ```
 
-- **On every commit:** ruff (lint and format), a Markdown style check (markdownlint, which also fixes what it can), some file checks, and a guard that refuses files under `data/`. When a hook changes a file, the commit stops: review the change, add the file again and commit.
+- **On every commit:** ruff (lint and format), a Markdown style check (markdownlint, which also fixes what it can), some file checks, and a guard that refuses files under `data/` and `personal/`. When a hook changes a file, the commit stops: review the change, add the file again and commit.
 - **On every push:** the tests.
 - **On GitHub:** every push and pull request runs the same checks, the type check with pyright and the tests with coverage (`.github/workflows/ci.yml`); there, a fix markdownlint would make fails the run instead of being committed.
 
@@ -181,11 +181,11 @@ uv run mutmut results
 | Phase | Status | Details |
 | --- | --- | --- |
 | Setup: uv, ruff, pytest, pre-commit, CI | done | `pyproject.toml`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml` |
-| Data: first look, region, time zone and label rules | done | [`docs/files/`](docs/files/), [`NOTES.md`](NOTES.md) |
+| Data: first look, region, time zone and label rules | done | [`docs/files/`](docs/files/) |
 | Pipeline: download and clean both datasets, staged layer, one command | done | `src/swiss_train_delays/` |
 | Join trains with weather | done | `src/swiss_train_delays/joined.py` |
-| Explore, define the prediction problem, model | not started | [`ROADMAP.md`](ROADMAP.md), steps 5-7 |
-| Planned timetable, presentation (GitHub Pages) | later | [`ROADMAP.md`](ROADMAP.md), step 8; [`docs/api/gtfs-realtime.md`](docs/api/gtfs-realtime.md) |
+| Explore, define the prediction problem, model | not started | - |
+| Planned timetable, presentation (GitHub Pages) | later | [`docs/api/gtfs-realtime.md`](docs/api/gtfs-realtime.md) |
 
 ## Layout
 
@@ -204,6 +204,5 @@ tests/            pytest tests with tiny hand-made fixtures
 docs/             data sources, APIs and file types
 data/             raw/, staged/, processed/ (git-ignored)
 notebooks/        local exploration notebooks (git-ignored)
-NOTES.md          decisions and why, open questions, questions and answers
-ROADMAP.md        next steps, their order and why
+personal/         the author's own notes (git-ignored)
 ```

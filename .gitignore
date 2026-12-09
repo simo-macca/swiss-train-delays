@@ -328,3 +328,6 @@ CLAUDE.local.md
 
 # Exploration notebooks are personal scratch work, kept locally only
 /notebooks/
+
+# Personal files (notes, roadmap, guides): local only, never committed
+/personal/
