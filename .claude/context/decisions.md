@@ -7,7 +7,7 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 [Why](../../personal/NOTES.md#2026-12-09-common-python-practice-applied).
 
 - Ruff `select` adds `SIM`, `C4`, `PIE`, `FURB`, `RUF`, `PTH`, `PT`, `DTZ`, `ISC`, `A`, `LOG`, `G`; not selected after measuring: `TC`, `ARG`, `FBT`, `TRY`, `EM`, `PL`, `S`, `N`. Findings fixed by hand: 51 `assert a and b` split (PT018), `common.exclusive_lock` uses `Path.open`, `download --to` default uses `datetime.now().astimezone().date()` (same local date as `date.today()`, now explicit), a `pytest.raises` with `match=`, small test simplifications.
-- pytest strict in `[tool.pytest.ini_options]`: `addopts = ["-ra", "--strict-markers", "--strict-config"]`, `xfail_strict = true`, `filterwarnings = ["error"]` (the suite already passed with `-W error`).
+- pytest strict in `[tool.pytest.ini_options]`: `addopts = ["-ra"]`, `strict = true` (pytest 9: strict config, markers, xfail, parametrize ids), `filterwarnings = ["error"]` (the suite already passed with `-W error`).
 
 ## 2026-12-09: personal folder, out of git (user)
 

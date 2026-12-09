@@ -64,12 +64,14 @@ typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# -ra: a summary line for every test that did not pass; strict markers and config: a misspelt
-# marker or option is an error instead of being ignored
-addopts = ["-ra", "--strict-markers", "--strict-config"]
-xfail_strict = true  # a test marked xfail that passes counts as a failure
-# Every warning fails the test, so a deprecation is fixed when it appears; for a warning that
-# can't be fixed here, add a targeted "ignore:<message>:<Category>" line after "error"
+addopts = ["-ra"]  # a summary line for every test that did not pass
+# All strictness options (pytest 9): a misspelt marker or option is an error, a test marked xfail
+# that passes fails, two parametrize cases with the same id are an error
+strict = true
+# Every warning fails the test, so a deprecation is fixed when it appears. For a warning that
+# can't be fixed here, add "ignore:<message>:<Category>" after "error": <message> is a regex
+# matched against the start of the message, <Category> the full import path of the warning
+# class unless it is built in (e.g. polars.exceptions.SomeWarning)
 filterwarnings = ["error"]
 
 [tool.mutmut]
