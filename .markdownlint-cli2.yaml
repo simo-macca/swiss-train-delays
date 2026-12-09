@@ -1,8 +1,8 @@
 # markdownlint-cli2 configuration
 # Rules: https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
-# Auto-fix is turned on in the pre-commit hook (args: --fix), not here: running markdownlint-cli2
-# directly only reports; through pre-commit (commit, `pre-commit run`, CI) it fixes what it can,
-# and CI fails on any change.
+# Auto-fix is turned on in the pre-commit hook (args: --fix), not here: the commit hook,
+# `pre-commit run markdownlint-cli2` and `uv run poe fix` fix what they can; the manual-stage copy
+# `markdownlint-check`, used by `uv run poe check` and CI, only reports.
 
 config:
   # Start from all default rules

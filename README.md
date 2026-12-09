@@ -70,10 +70,10 @@ uv run pre-commit install
 ```
 
 ```bash
-uv run pytest --cov
+uv run poe check
 ```
 
-The hooks run ruff and a Markdown check on every commit and the tests on every push; CI also runs the type check (pyright) and requires 90% test coverage. Details, mutation testing and the project layout: [development guide](docs/guides/development.md).
+`uv run poe check` runs every check CI runs, `uv run poe mutation` the tests and then mutation testing. The hooks run ruff and a Markdown check on every commit and the tests on every push; CI runs `uv run poe check` too, with the type check (pyright) and at least 90% test coverage. Details, mutation testing and the project layout: [development guide](docs/guides/development.md).
 
 ## Licence
 

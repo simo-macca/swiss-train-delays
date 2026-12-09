@@ -2,6 +2,15 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-09: one command per workflow, poe tasks (user)
+
+[Why](../../personal/NOTES.md#2026-12-09-one-command-per-workflow-poe-tasks).
+
+- Dev dependency `poethepoet` (0.49.0); tasks in `[tool.poe.tasks]` of `pyproject.toml`, run with `uv run poe <task>`: `check` (ruff check, ruff format --check, pyright, markdownlint, pytest --cov: the CI list, read-only), `mutation` (pytest -q, mutmut run, mutmut results), `fix` (ruff format, markdownlint hook). Every sequence sets `default_item_type = "cmd"`, so each string is a shell-free command, not a reference to another task.
+- Read-only Markdown check for `check`: a second entry of the markdownlint-cli2 hook in `.pre-commit-config.yaml`, `alias: markdownlint-check`, no `--fix`, `stages: [manual]`, so commits never run it and `pre-commit run markdownlint-check --hook-stage manual --all-files` reports without changing files (tried: 3 errors reported, file unchanged, exit 1). Only the commit hook (and `poe fix`, which runs it) keeps `--fix`. Reason: the project rules allow read-only checks at any time but auto-fixers only before pushing.
+- A sequence stops at the first failing step (tried: `Sequence aborted after failed subtask`, exit 1). `fix` uses `ignore_fail = "return_non_zero"`: both formatters run, the task still fails if one did, and pre-commit counts a file markdownlint changed as a failure. mutmut 3.10 exits 1 only when its own setup or clean test run fails, not for surviving mutants, so `mutmut results` always runs after a finished run.
+- No PyCharm run configurations (`.run/`): the user wants the commands through uv only, the same in any terminal or editor. CI runs `uv run poe check` as one step after `uv sync --locked` and the pre-commit cache (user's choice, so the list of checks is kept in one place); in the log, poe's `Poe => <command>` line heads each check's output. Before, CI had one step per check and markdownlint ran with `--fix --show-diff-on-failure`; now it uses the read-only `markdownlint-check` hook like the local task, so a problem lists the errors instead of a diff.
+
 ## 2026-12-09: short README, guides in docs/guides (user)
 
 [Why](../../personal/NOTES.md#2026-12-09-short-readme-guides-in-docsguides).

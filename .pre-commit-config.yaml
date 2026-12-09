@@ -30,6 +30,11 @@ repos:
     hooks:
       - id: markdownlint-cli2
         args: [--fix]
+      # The same check without fixes, for `uv run poe check`; only runs when asked for
+      # (pre-commit run markdownlint-check --hook-stage manual --all-files).
+      - id: markdownlint-cli2
+        alias: markdownlint-check
+        stages: [manual]
 
   - repo: local
     hooks:
