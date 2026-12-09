@@ -65,7 +65,7 @@ class _Ingester:
 
     def __init__(
         self, mode: str, ingest: Callable[[Path, Path], Path], out_dir: Path, report: Report
-    ):
+    ) -> None:
         if mode not in INGEST_MODES:
             raise ValueError(f"ingest must be one of {INGEST_MODES}, not {mode!r}")
         self.mode, self.ingest, self.out_dir, self.report = mode, ingest, out_dir, report

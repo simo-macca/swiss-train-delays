@@ -13,6 +13,8 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 - `pyproject.toml`: `readme = "README.md"`, `license = "MIT"`, `license-files = ["LICENSE"]` (user's choice: MIT), `[project.urls] Repository`. `LICENSE` with the MIT text, copyright 2026 Simone Maccario.
 - jupyter moved from `dev` to a `notebooks` dependency group, `[tool.uv] default-groups = ["dev", "notebooks"]`; CI sets `UV_NO_GROUP: notebooks` for the whole job (a `--no-group` flag on `uv sync` alone is undone by the next `uv run`, which syncs the default groups again). Relocked from the previous `uv.lock`, so no version changed.
 - pytest strict in `[tool.pytest.ini_options]`: `addopts = ["-ra"]`, `strict = true` (pytest 9: strict config, markers, xfail, parametrize ids), `filterwarnings = ["error"]` (the suite already passed with `-W error`).
+- `.claude/rules/python-practice.md`: the practices as a rule for Claude (idioms, uv workflow, measured quality gates), and the duty to keep `personal/python-practices/` current.
+- Full type hints in `src/` (the rule says so): `RangeReader.__init__` and `_Ingester.__init__` got `-> None`, `RangeReader.readinto(buffer: Buffer)` writes through `memoryview(buffer).cast("B")`.
 
 ## 2026-12-09: personal folder, out of git (user)
 

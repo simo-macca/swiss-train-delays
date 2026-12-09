@@ -8,7 +8,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - Data sources, APIs and one description per type of file: `docs/README.md` (no references to the project code there)
 - Project status table: `README.md`; next steps, order and reasons: `personal/ROADMAP.md`
 - My personal files (notes, roadmap, the Python practice guide `personal/python-practices/`): `personal/`, git-ignored, never committed (`NOTES.md` and `ROADMAP.md` were removed from the whole git history on 2026-12-09)
-- Python conventions: `.claude/rules/python.md`
+- Python conventions of this project: `.claude/rules/python.md`; common Python practice (idioms, uv workflow, quality gates) and keeping my guide `personal/python-practices/` current: `.claude/rules/python-practice.md`
 
 ## Commands
 

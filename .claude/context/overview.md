@@ -46,6 +46,7 @@ Details are in each module's docstring; this table says where to look.
 - `data/raw/<dataset>/`, `data/staged/trains/`, `data/processed/<dataset>/` (`trains`, `weather`), `data/processed/joined/`: git-ignored data; the CLI command name is the subfolder name (`join` writes `joined/`).
 - `notebooks/`: the user's local exploration notebooks, git-ignored (not part of the project).
 - `.github/workflows/ci.yml`: GitHub Actions CI (lock check, ruff, format check, pyright, markdownlint, pytest with at least 90% coverage) on every push and pull request.
+- `.claude/rules/`: rules for Claude, loaded when matching files are touched: `python.md` (this project's conventions), `python-practice.md` (common Python practice, uv workflow, quality gates, keeping `personal/python-practices/` current).
 - `.pre-commit-config.yaml`: git hooks (file checks, ruff, markdownlint, a guard against `data/` and `personal/`; pytest on push). `.markdownlint-cli2.yaml`: Markdown lint rules.
 - `personal/`: the user's own files, git-ignored and never committed (`NOTES.md` and `ROADMAP.md` were removed from the whole history): `personal/NOTES.md`, the user's decisions and why (newest first, with an index), open questions, answers to the user's questions. `personal/python-practices/`: a guide to common Python practice, measured against this project.
 - `.claude/context/decisions.md`: technical details of each decision, linked to its `personal/NOTES.md` entry.
