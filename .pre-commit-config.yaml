@@ -22,7 +22,7 @@ repos:
       - id: ruff-check # lint only, no auto-fix: fix the reported problems yourself
       - id: ruff-format # formats the staged Python files; re-add them and commit again
 
-  # Markdown style (README, docs/, NOTES ...); rules in .markdownlint-cli2.yaml.
+  # Markdown style (README, docs/, .claude/ ...); rules in .markdownlint-cli2.yaml.
   # --fix corrects what it can (spacing, list markers, ...) and the commit stops so you can
   # review and re-add the files; problems it can't fix are reported.
   - repo: https://github.com/DavidAnson/markdownlint-cli2
@@ -34,10 +34,10 @@ repos:
   - repo: local
     hooks:
       - id: no-data-files
-        name: no files under data/
+        name: no files under data/ or personal/
         language: fail
-        entry: data files must never be committed
-        files: ^data/
+        entry: data and personal files must never be committed
+        files: ^(data|personal)/
       - id: pytest
         name: pytest
         language: unsupported # runs in the project's uv environment

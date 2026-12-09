@@ -7,7 +7,7 @@ paths:
 
 # Python conventions
 
-- Module layout: docstring, imports, constants, small helpers, then the functions in the order they run (read, transform, write), so a file reads top to bottom. Comments say what and why; decision dates and history stay in `NOTES.md`. British spelling (`normalise`, `cancelled`, `behaviour`).
+- Module layout: docstring, imports, constants, small helpers, then the functions in the order they run (read, transform, write), so a file reads top to bottom. Comments say what and why; decision dates and history stay in `personal/NOTES.md` (git-ignored). British spelling (`normalise`, `cancelled`, `behaviour`).
 - Ruff settings in `pyproject.toml` (line length 100; rules E, F, I, UP, B). pyright in standard mode checks `src` and `tests` (`uv run pyright`, in CI); keep it at 0 errors, and narrow types with `isinstance` or `is not None` checks rather than `# type: ignore`.
 - Read IstDaten with `pl.scan_csv(..., separator=";", infer_schema=False)` (all strings), then cast explicitly; type inference guesses BPUIC as an integer and breaks on foreign IDs.
 - Output columns are English snake_case; the German-to-English mapping lives in `swiss_train_delays.trains.COLUMNS`, the MeteoSwiss code-to-English mapping (with unit suffix, e.g. `_c`, `_mm`, `_kmh`) in `swiss_train_delays.weather.PARAMETERS`.

@@ -12,7 +12,7 @@ Run it through the command line in `swiss_train_delays.cli`.
 
 ingest_all processes the files one after another, so memory use stays that of one day. It stops
 at the first file that fails (e.g. a forecast time without seconds, never seen so far; see
-NOTES.md); files already written stay.
+personal/NOTES.md); files already written stay.
 
 Steps, all on a lazy Polars query (the ~660 MB CSV is never loaded completely):
 
@@ -20,7 +20,7 @@ Steps, all on a lazy Polars query (the ~660 MB CSV is never loaded completely):
    "1300142LUINO1". Columns that older files lack (SLOID before 2025-10-13) are added empty.
 2. Normalise the stop ID (BPUIC field) to the 7-digit stop code.
 3. Keep S-Bahn trains (day and night, SBAHN_CATEGORIES) whose journey calls at least one
-   station in ZURICH_STATIONS, and of those journeys only the Swiss stops (why: NOTES.md).
+   station in ZURICH_STATIONS, and of those journeys only the Swiss stops (why: personal/NOTES.md).
 4. Parse dates, times and booleans; convert the times from Swiss local time to UTC, the time
    zone of the weather data.
 5. Rename the columns to English.
@@ -209,7 +209,7 @@ def filter_zurich_sbahn(raw: pl.LazyFrame) -> pl.LazyFrame:
 def add_delay_label() -> list[pl.Expr]:
     """Arrival delay in minutes (`arr_delay_min`) and the flag `is_implausible_delay`.
 
-    The delay is null unless the arrival is a usable label (why each rule: NOTES.md):
+    The delay is null unless the arrival is a usable label (why each rule: personal/NOTES.md):
     - confirmed: status REAL (PROGNOSE, GESCHAETZT and UNBEKANNT were never measured);
     - the train really stopped: not cancelled and not passed through (late trains skip stops to
       catch up, so a pass-through is a consequence of the delay);

@@ -1,10 +1,19 @@
 # Decisions
 
-Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Decisions"), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
+Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
+
+## 2026-12-09: personal folder, out of git (user)
+
+[Why](../../personal/NOTES.md#2026-12-09-personal-files-out-of-git-history-rewritten).
+
+- `/personal/` in `.gitignore`: `personal/NOTES.md`, `personal/ROADMAP.md`, `personal/python-practices/`. Their relative links to the project start with `../`.
+- History: `git filter-repo --invert-paths --path NOTES.md --path ROADMAP.md` on a mirror clone, every branch force-pushed, local reflog expired and garbage collected; the local tag `backup/linear-history` was rewritten too. Backup of the old history (all 20 branches as they were): `personal/backup/history-before-2026-12-09.bundle`, rebuilt from the old commits GitHub still served by id (the first bundle, written outside the project, was lost). The old target of the local tag is not in it.
+- The `no-data-files` hook also refuses files under `personal/` (`files: ^(data|personal)/`), so a `git add -f` cannot slip one in.
+- The markdownlint hook only sees tracked files, so files in `personal/` are no longer linted by the hook or CI.
 
 ## 2026-12-08: shorter result for long runs (user)
 
-[Why](../../NOTES.md#2026-12-08-shorter-result-for-long-runs-still-on-stdout).
+[Why](../../personal/NOTES.md#2026-12-08-shorter-result-for-long-runs-still-on-stdout).
 
 - `common.print_table(df, checks=())`: no shape line (`tbl_hide_dataframe_shape`); above `common.FULL_TABLE_ROWS` (20) rows and with `checks`, only rows where a check column is > 0, after `<n> rows, only the <k> with <a> or <b> above 0:`, or the single line `<n> rows, none with ... above 0`. Without `checks` always in full.
 - Check columns per module, `SUMMARY_CHECKS` (also in the `common.DatasetModule` Protocol): `trains` `clock_change_rows`, `implausible_delays`; `weather` `missing_hours`; `joined` `without_time`, `weather_missing`. Tests check they are columns of each `summary`.
@@ -12,13 +21,13 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-08: mutation testing setup (user)
 
-[Why](../../NOTES.md#2026-12-08-mutation-testing-in-the-project-run-by-hand).
+[Why](../../personal/NOTES.md#2026-12-08-mutation-testing-in-the-project-run-by-hand).
 
 - mutmut 3.10 as a dev dependency; `[tool.mutmut]`: `source_paths = ["src/swiss_train_delays/"]`, `pytest_add_cli_args_test_selection = ["tests/"]` (the 3.10 names; `paths_to_mutate` / `tests_dir` are deprecated), `pytest_add_cli_args = ["-p", "no:cacheprovider", "-q"]`, `process_isolation = "forkserver"` (with the default `fork`, workers forked after Polars ran inherit a broken thread pool and spin until mutmut's CPU limit: exit code -24, SIGXCPU, shown as timeout; 1,296 of 2,034 in the user's first run. Changing `process_isolation` doesn't reset cached verdicts: delete `mutants/` before the next full run). `mutants/` git-ignored. Not in CI, pre-commit or pre-push. The user runs it; the first run (in a copy of the project, before the setup) and the user's three runs in the project (fork, forkserver, forkserver with the new tests) are described in the next entry.
 
 ## 2026-12-08: test audit
 
-[Why](../../NOTES.md#2026-12-08-test-audit-two-gaps-fixed-tests-checked-against-deliberate-bugs).
+[Why](../../personal/NOTES.md#2026-12-08-test-audit-two-gaps-fixed-tests-checked-against-deliberate-bugs).
 
 - `pipeline.fetch_weather` catches `NETWORK_ERRORS` from `download.station_files` (missing: `ogd-smn_<station>_h_*.csv`) and per file from `download_if_changed` (missing: the file name), with a WARNING each; `LocalWriteError` still stops the run. `download.station_files` turns an answer that isn't JSON or lacks `assets`/`href` into `DownloadError`, and a 404 into `download.UnknownStation` (a `ValueError`, not caught by the pipeline), which `cli._check_station` turns into exit code 2 before the lock is taken and before any download (one extra request; a station list that can't be fetched there is ignored, the weather download reports it).
 - `download.list_daily_files`: with a key, a CKAN failure (`httpx.HTTPError`, `DownloadError`, `ValueError`, `KeyError`, `TypeError`) logs a WARNING (no key in it) and falls back to the dataset page; so does an answer that lists no daily file (e.g. a changed format that no name matches any more).
@@ -31,7 +40,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-08: automatic join, has_weather, full rebuild (user)
 
-[Why](../../NOTES.md#2026-12-08-join-automatically-rebuild-everything-keep-all-layers).
+[Why](../../personal/NOTES.md#2026-12-08-join-automatically-rebuild-everything-keep-all-layers).
 
 - `cli._join_after(out_dir)` runs `joined.join_all` with the default rule after `download` (only if a report wrote files), `all`, `trains` and `weather`; `--no-join` (`cli.NoJoin`) skips it. A missing input (`joined.MissingInput`, a `FileNotFoundError` raised by `join_all` before anything is written: no cleaned trains, no weather, or no weather of a station the rule lists) logs `join skipped: ...` as a WARNING there and the command still succeeds; any other error, also a file error during the join, stops the command. The `join` command fails with exit code 2 on `MissingInput` and on the `ValueError` `join_day` raises when a rule gives rows a station without weather. The automatic join always uses `joined.DEFAULT_STATION`.
 - `has_weather`: `any_horizontal(parameters.is_not_null())` in `hourly_weather` (an hour with every value empty is no weather), `fill_null(False)` after the left join; placed after `weather_hour`. `summary` counts from it.
@@ -40,7 +49,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-08: weather join (user, ROADMAP step 4)
 
-[Why](../../NOTES.md#2026-12-08-weather-join-with-one-station-in-polars).
+[Why](../../personal/NOTES.md#2026-12-08-weather-join-with-one-station-in-polars).
 
 - `joined.py`: `weather_hour = coalesce(arr_scheduled, dep_scheduled).dt.truncate("1h")` (UTC); the weather hours are whole hours, so `interval_start <= t < interval_end` is the equality `weather_hour = interval_start`. Left join on (`weather_station`, `weather_hour`) with `validate="m:1"` and `maintain_order="left"`: every train row once, in order.
 - `StationRule` (Protocol: `stations`, `assign` adds `weather_station`); `SingleStation("SMA")` is option A. Option B would be a rule plus a weather step that builds a pseudo-station from several stations; option C a rule with a stop->station table (needs stop coordinates, a new source). `tests/test_joined.py` has a per-stop rule to prove the join takes any rule.
@@ -50,23 +59,23 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-08: open questions 1 and 2 closed, join time, no automatic update (user)
 
-[Why](../../NOTES.md#2026-12-08-stop-key-and-forecast-times-open-questions-1-and-2-closed).
+[Why](../../personal/NOTES.md#2026-12-08-stop-key-and-forecast-times-open-questions-1-and-2-closed).
 
 - Checked with DuckDB over `data/staged/trains/*.parquet` (all train rows) and `data/processed/trains/*.parquet`: `BPUIC` always matches `^[0-9]{7}$`; `AN_PROGNOSE` / `AB_PROGNOSE` never lack the seconds. No code change: `trains.normalise_stop_id` and the strict `ACTUAL_FORMAT` stay.
-- Weather join (step 4, not built yet): the key is `coalesce(arr_scheduled, dep_scheduled)`, joined with `interval_start <= t < interval_end` ([why](../../NOTES.md#2026-12-08-train-time-for-the-weather-join)).
-- No `--if-older-than` option or scheduler ([why](../../NOTES.md#2026-12-08-no-automatic-update-yet)).
+- Weather join (step 4, not built yet): the key is `coalesce(arr_scheduled, dep_scheduled)`, joined with `interval_start <= t < interval_end` ([why](../../personal/NOTES.md#2026-12-08-train-time-for-the-weather-join)).
+- No `--if-older-than` option or scheduler ([why](../../personal/NOTES.md#2026-12-08-no-automatic-update-yet)).
 - Found while checking (not a decision): in DuckDB 2.x a relation from `con.sql(...)` has no `fetchone()` any more; use `con.execute(...).fetchall()` / `.fetchone()`. `duckdb` is still a dependency without use in `src/` (kept for step 4).
 
 ## 2026-12-03: --from defaults to the first v2 day (user)
 
-[Why](../../NOTES.md#2026-12-03---from-defaults-to-the-first-v2-day).
+[Why](../../personal/NOTES.md#2026-12-03---from-defaults-to-the-first-v2-day).
 
 - `download.FIRST_V2_DAY = date(2025, 7, 13)` (the first day of IstDaten v2, a fact of the source, so next to the archive URLs); `cli.DEFAULT_FROM` is it as a datetime (module level: ruff B008, and the command function `download` hides the module name inside `cli.py`, so the constant is imported by name). The date is in the help text with `show_default=False`, because Typer would print a custom default in parentheses or with `00:00:00`.
 - Weather without `--from` starts at 2025, so the history decade 2020-2029 is fetched.
 
 ## 2026-12-02: debug messages with --verbose (user)
 
-[Why](../../NOTES.md#2026-12-02-debug-messages-with---verbose).
+[Why](../../personal/NOTES.md#2026-12-02-debug-messages-with---verbose).
 
 - `cli._setup_logging` takes `-v/--verbose` (a callback option, so it goes before the command): the `swiss_train_delays` logger (`cli.PACKAGE_LOGGER`) at DEBUG instead of INFO, and each line names its module. Other libraries stay at WARNING (httpx would log every range request).
 - DEBUG messages: `pipeline` (days already done and to do, cleaning again from staged, raw CSV already there, the dataset page's day range, a month not archived yet (once per month, more often when days of that month download in parallel), the source of each day, a day not in its archive, cleaning time per file, raw file deleted, the station's files, unchanged weather files), `download` (listing via CKAN or the page, never the key; size of a day in the ZIP; unchanged by ETag), `common` (run lock held).
@@ -74,7 +83,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-02: Python 3.14 (user)
 
-[Why](../../NOTES.md#2026-12-02-python-314).
+[Why](../../personal/NOTES.md#2026-12-02-python-314).
 
 - `.python-version` 3.14, `requires-python = ">=3.14"`, ruff `target-version = "py314"`, pyright `pythonVersion = "3.14"`; `uv.lock` re-resolved (wheels for older Pythons dropped). Ruff UP037: the quoted return annotation of `http_client.RangeReader.open` unquoted (PEP 649/749 evaluates annotations lazily). Tests, pyright and coverage unchanged; the suite was also run on 3.15.2 (103 passed).
 - Python 3.14 brings nothing for this project's logging (its only logging change is a context manager for `QueueListener`, unused here).
@@ -82,7 +91,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-02: test readability and coverage (user)
 
-[Why](../../NOTES.md#2026-12-02-test-readability-and-coverage).
+[Why](../../personal/NOTES.md#2026-12-02-test-readability-and-coverage).
 
 - Shared test code: `tests/samples.py` (paths, days, `write_train_day`, `names`, `warning_messages`), `tests/fakes.py` (`Dirs`, `FakeTrainSource`), fixtures `dirs` and `train_source` in `conftest.py`; `tests/fixtures/README.md` lists what each test journey covers. Concurrency tests use events and a barrier, no `sleep`.
 - New tests for the paths the coverage report showed untested (archive errors, `station_files`, no ETag, range checks, CLI `download weather` / `all`, lock error, weather `--force`, March clock change, forecast time without seconds).
@@ -90,14 +99,14 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-02: type check with pyright (user)
 
-[Why](../../NOTES.md#2026-12-02-type-check-with-pyright).
+[Why](../../personal/NOTES.md#2026-12-02-type-check-with-pyright).
 
 - pyright 1.1.414 as a dev dependency; `[tool.pyright]` in `pyproject.toml`: `src` and `tests`, Python 3.12 (3.14 since the move below), `typeCheckingMode = "standard"`. CI step "Type check" (`uv run pyright`) after the format check; not in pre-commit.
 - Fixed to reach 0 errors: `download.daily_files_from_page` skips a non-string `href`; `trains.is_staged_day` (a bool) instead of passing `STAGED_FILE.match` to `find_files`; a `None` check in `tests/test_settings.py`.
 
 ## 2026-12-02: code readability (user)
 
-[Why](../../NOTES.md#2026-12-02-code-readability).
+[Why](../../personal/NOTES.md#2026-12-02-code-readability).
 
 - `http_client.py` split out of `download.py`: the shared client, `retrying` (with `before_sleep_log` at WARNING), `fetch_*`, `save_chunks`, `download_file`, `RangeReader`, `DownloadError`, `LocalWriteError`, `stop_downloads`. Named `http_client` so it can't be mistaken for the standard library's `http`. Its tests are in `tests/test_http_client.py`; the fake server and the `server` fixture moved to `tests/conftest.py`.
 - `pipeline.fetch_trains` split into `_train_day_done`, `_clean_from_staged`, `_ingest_raw_already_there`, `_day_fetcher`, `_download_days`; `fetch_trains` / `fetch_weather` options keyword-only; `cli._print_report` prints a report.
@@ -109,7 +118,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-02: archive first for train days (user)
 
-[Why](../../NOTES.md#2026-12-02-train-days-from-the-archive-first).
+[Why](../../personal/NOTES.md#2026-12-02-train-days-from-the-archive-first).
 
 - `pipeline.fetch_trains` tries `download.archive_day` first and `download.download_day` (dataset page) only when the month isn't archived, the day isn't in the ZIP, or the archive can't be read; not after a stop (`http_client.stop_downloads`). Measured: archive day ~2.2 s / ~50 MB, page day ~15 s / ~660 MB.
 - `download.NotArchived` (subclass of `DownloadError`, HTTP 404) marks a month without ZIP; the month is kept in a set and asked only once per run.
@@ -117,7 +126,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-02: logging for progress and warnings (user)
 
-[Why](../../NOTES.md#2026-12-02-logging-for-progress-and-warnings).
+[Why](../../personal/NOTES.md#2026-12-02-logging-for-progress-and-warnings).
 
 - `pipeline.py`: `logger = logging.getLogger(__name__)`; each download at INFO, a day not available or the dataset page down at WARNING. Library modules never configure logging.
 - `cli._setup_logging` (Typer callback): `basicConfig` to stderr at WARNING, format `%(asctime)s %(levelname)s %(message)s`, `datefmt="%H:%M:%S"`; the `swiss_train_delays` logger at INFO. httpx logs every request at INFO (one line per 8 MB range request), so other libraries stay at WARNING.
@@ -125,7 +134,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-02: pydantic-settings for .env (user)
 
-[Why](../../NOTES.md#2026-12-02-env-read-with-pydantic-settings).
+[Why](../../personal/NOTES.md#2026-12-02-env-read-with-pydantic-settings).
 
 - `settings.Settings` (pydantic-settings 2.16, brings python-dotenv) replaces `common.load_env_file` and the CLI callback that ran it. `env_file=".env"`, `extra="ignore"`; `otd_ckan_key: SecretStr | None`.
 - An empty value means no key through a `field_validator`, not `env_ignore_empty`: that option would let `.env` win over an empty shell variable.
@@ -133,38 +142,38 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-01: deterministic row order
 
-[Why](../../NOTES.md#2026-12-01-staged-layer-built-for-the-whole-history-checked).
+[Why](../../personal/NOTES.md#2026-12-01-staged-layer-built-for-the-whole-history-checked).
 
 - `trains.clean` sorts by operating day, journey, scheduled time, then `dep_scheduled`, `stop_id`, `bpuic_raw`, all `nulls_last=True` (rows without a scheduled time, in clock-change hours, end their journey).
 
 ## 2026-12-01: one download run at a time
 
-[Why](../../NOTES.md#2026-12-01-only-one-download-at-a-time).
+[Why](../../personal/NOTES.md#2026-12-01-only-one-download-at-a-time).
 
 - `download` and the clean commands hold `common.exclusive_lock` on `<raw-dir>/.run.lock` (`fcntl.flock`, `LOCK_EX | LOCK_NB`, released by the OS when the process ends). fcntl is Unix-only and imported inside the function: on Windows runs aren't locked.
 
 ## 2026-12-01: Typer for the command line (user)
 
-[Why](../../NOTES.md#2026-12-01-typer-instead-of-argparse).
+[Why](../../personal/NOTES.md#2026-12-01-typer-instead-of-argparse).
 
 - Typer 0.29 (bundles its Click core, brings rich and pydantic) instead of argparse; options as `Annotated[..., typer.Option(...)]`; tests use `typer.testing.CliRunner`.
 - `pretty_exceptions_show_locals=False`, so an error never prints local variables such as the API key.
 
 ## 2026-12-01: console script (user)
 
-[Why](../../NOTES.md#2026-12-01-swiss-train-delays-command).
+[Why](../../personal/NOTES.md#2026-12-01-swiss-train-delays-command).
 
 - `[project.scripts] swiss-train-delays = "swiss_train_delays.cli:main"`; `__main__.py` stays for `python -m swiss_train_delays`.
 
 ## 2026-12-01: .env for the API key (user)
 
-[Why](../../NOTES.md#2026-12-01-api-key-from-a-local-env).
+[Why](../../personal/NOTES.md#2026-12-01-api-key-from-a-local-env).
 
 - A local `.env` (git-ignored) holds `OTD_CKAN_KEY`, documented in `.env.example`; shell variables win. First read by `common.load_env_file`, replaced on 2026-12-02 by pydantic-settings (above).
 
 ## 2026-12-01: HTTP libraries and parallel downloads (user)
 
-[Why](../../NOTES.md#2026-12-01-faster-simpler-downloads-with-httpx).
+[Why](../../personal/NOTES.md#2026-12-01-faster-simpler-downloads-with-httpx).
 
 - `httpx` (one shared client), `tenacity` (retries: network errors, 429, 5xx; `wait_exponential_jitter`) and `beautifulsoup4` (links on the dataset page) replace urllib, the own retry loop and a regex. PyPI downloads last month: httpx ~835 M, tenacity ~423 M, beautifulsoup4 ~322 M.
 - `--workers` threads (default 4) download, the main thread cleans one day at a time; a sliding window keeps at most `workers` downloads in flight.
@@ -172,25 +181,25 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-12-01: staged train layer (user)
 
-[Why](../../NOTES.md#2026-12-01-compact-staged-layer-for-trains).
+[Why](../../personal/NOTES.md#2026-12-01-compact-staged-layer-for-trains).
 
 - `data/staged/trains/<day>.parquet`: every train row (`PRODUKT_ID = Zug`), every column as text, zstd (~2 MB per day). `trains.ingest` reads it; `trains --all` rebuilds every staged day.
 
 ## 2026-12-01: raw train CSVs deleted by default (user)
 
-[Why](../../NOTES.md#2026-12-01-raw-train-csvs-deleted-by-default).
+[Why](../../personal/NOTES.md#2026-12-01-raw-train-csvs-deleted-by-default).
 
 - `pipeline.fetch_trains(keep_raw=False)`; `--keep-raw` opts out (replaces the opt-in `--delete-raw`). Also deletes CSVs already in `data/raw/trains/` once their Parquet exists.
 
 ## 2026-11-30: optional SLOID column
 
-[Why](../../NOTES.md#2026-11-30-older-files-without-sloid-column).
+[Why](../../personal/NOTES.md#2026-11-30-older-files-without-sloid-column).
 
 - `trains.read_istdaten` adds the columns in `OPTIONAL_COLUMNS` (`SLOID`, missing before 2025-10-13) as empty strings.
 
 ## 2026-11-30: download pipeline (ROADMAP step 3)
 
-[Why](../../NOTES.md#2026-11-30-download-pipeline).
+[Why](../../personal/NOTES.md#2026-11-30-download-pipeline).
 
 - `download.py` (network) and `pipeline.py` (download, then ingest) are separate from the dataset modules.
 - Archive days by HTTP range requests (`http_client.RangeReader`), one day per call; daily files listed from the dataset page or, with `OTD_CKAN_KEY`, the CKAN API. Order changed on 2026-12-02 (archive first, above).
@@ -200,7 +209,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-11-29: label rules (user, option A for all three)
 
-[Why](../../NOTES.md#2026-11-29-label-rules).
+[Why](../../personal/NOTES.md#2026-11-29-label-rules).
 
 - Clock-change hours: `local_to_utc` with `ambiguous="null"`, `non_existent="null"`; flag `has_clock_change_time`, no label.
 - Implausible delays: no label outside `DELAY_RANGE_MIN = (-15, 360)` minutes (lower limit -10 at first); flag `is_implausible_delay`.
@@ -208,17 +217,17 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-11-29: roadmap (user)
 
-- `ROADMAP.md` holds the planned steps, their order, reasons and status.
+- `personal/ROADMAP.md` (git-ignored since 2026-12-09) holds the planned steps, their order, reasons and status.
 
 ## 2026-11-29: raw files per dataset (user)
 
-[Why](../../NOTES.md#2026-11-29-raw-files-per-dataset).
+[Why](../../personal/NOTES.md#2026-11-29-raw-files-per-dataset).
 
 - `data/raw/trains/`, `data/raw/weather/`, mirroring `data/processed/<dataset>/`. `--raw-dir` is the root; `--all` / `all` look in `<raw-dir>/<dataset>/`.
 
 ## 2026-11-29: one module per dataset, one command (user)
 
-[Why](../../NOTES.md#2026-11-29-same-structure-for-both-datasets).
+[Why](../../personal/NOTES.md#2026-11-29-same-structure-for-both-datasets).
 
 - `ingest.py` renamed to `trains.py` (tests `test_trains.py`, fixture `trains_sample.csv`); shared code in `common.py`; dataset constants stay in their module.
 - One command with subcommands in `cli.py`; datasets registered in `cli.DATASETS`.
@@ -226,7 +235,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-11-29: weather to Parquet (user)
 
-[Why](../../NOTES.md#2026-11-29-weather-to-parquet).
+[Why](../../personal/NOTES.md#2026-11-29-weather-to-parquet).
 
 - All columns read as strings and cast explicitly; English names with the unit as suffix (`weather.PARAMETERS`); all 34 parameters kept, also those empty at SMA.
 - The UTC stamp is the end of the hour: `interval_start` = stamp - 1 h, `interval_end` = stamp; a train time t joins the row with `interval_start <= t < interval_end`.
@@ -234,39 +243,39 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-11-26: Markdown style (user)
 
-[Why](../../NOTES.md#2026-11-25-setup).
+[Why](../../personal/NOTES.md#2026-11-25-setup).
 
 - One paragraph or list item per line; no wrapping at a fixed width.
 - `markdownlint-cli2` v0.24.2 in pre-commit with `--fix` and in CI (fails on any change). `.markdownlint-cli2.yaml`: default rules, MD013 (line length) off, styles pinned (ATX headings, `-` bullets, 2-space nesting, fenced code with backticks, `*` emphasis, `**` strong), duplicate headings allowed in different sections.
 
 ## 2026-11-26: night S-Bahn (user)
 
-[Why](../../NOTES.md#2026-11-26-night-s-bahn-included).
+[Why](../../personal/NOTES.md#2026-11-26-night-s-bahn-included).
 
 - The region filter keeps categories `S` and `SN` (`trains.SBAHN_CATEGORIES`).
 
 ## 2026-11-26: CI (user)
 
-[Why](../../NOTES.md#add-a-github-workflow-for-checks-and-a-github-pages-deploy-2026-11-26).
+[Why](../../personal/NOTES.md#add-a-github-workflow-for-checks-and-a-github-pages-deploy-2026-11-26).
 
 - `.github/workflows/ci.yml`: `uv sync --locked`, `ruff check`, `ruff format --check`, markdownlint, `pytest` on every push and pull request. Actions pinned to exact versions (checkout v7.0.1, setup-uv v10.4.0, uv 0.13.12 since 2026-12-02). GitHub Pages deploy later.
 
 ## 2026-11-26: documentation layout (user)
 
-[Why](../../NOTES.md#2026-11-26-where-documentation-lives).
+[Why](../../personal/NOTES.md#2026-11-26-where-documentation-lives).
 
 - `docs/`: only facts found online and in the files, no references to the project code; `docs/files/` describes each type of file generically.
 - `.gitignore` anchors `/data/` and `/notebooks/` to the repo root, so `docs/data/` is tracked.
 
 ## 2026-11-25: pre-commit (user)
 
-[Why](../../NOTES.md#2026-11-25-setup).
+[Why](../../personal/NOTES.md#2026-11-25-setup).
 
 - `pre-commit` (dev dependency): pre-commit-hooks, ruff (`ruff-check` without auto-fix, `ruff-format`; same version as `pyproject.toml`), a local guard against `data/` files, `pytest` on pre-push.
 
 ## 2026-11-25: region, time zone and delay label (user)
 
-[Why](../../NOTES.md#2026-11-25-region-time-zone-delay-label).
+[Why](../../personal/NOTES.md#2026-11-25-region-time-zone-delay-label).
 
 - Region: S-Bahn journeys that call at one of the 23 "Zürich ..." train stations, with all their Swiss stops.
 - Times read as `Europe/Zurich`, stored as `Datetime("us", "UTC")`.
@@ -274,7 +283,7 @@ Newest first. The why of each decision is in [`NOTES.md`](../../NOTES.md) ("Deci
 
 ## 2026-11-25: setup (user)
 
-[Why](../../NOTES.md#2026-11-25-setup).
+[Why](../../personal/NOTES.md#2026-11-25-setup).
 
 - uv + `pyproject.toml`, src layout, package `swiss_train_delays`. Runtime deps at the start: polars, duckdb; dev deps: jupyter, ruff, pytest, pre-commit.
 - The git email stays under `authors` in `pyproject.toml`; `notebooks/` is git-ignored.
