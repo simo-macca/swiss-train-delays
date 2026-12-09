@@ -4,11 +4,24 @@ How the project is checked, tested and laid out. Installation is in [usage.md](u
 
 ## Contents
 
+- [Tasks](#tasks)
 - [Git hooks](#git-hooks)
 - [Checks](#checks)
 - [Tests and coverage](#tests-and-coverage)
 - [Mutation testing](#mutation-testing)
 - [Project layout](#project-layout)
+
+## Tasks
+
+The workflows that take more than one command are tasks of [poethepoet](https://poethepoet.natn.io/), defined in `pyproject.toml` (`[tool.poe.tasks]`) and run through uv:
+
+| Command | What it runs |
+| --- | --- |
+| `uv run poe check` | every check CI runs, changing no file: ruff (lint and format check), pyright, markdownlint, the tests with coverage |
+| `uv run poe mutation` | the tests, then mutation testing (long), then the list of mutants no test caught |
+| `uv run poe fix` | the formatters: ruff format and markdownlint with fixes; only at the end of the work, before pushing |
+
+`uv run poe` lists them. Each task prints every step before running it and stops at the first step that fails, so `mutation` never starts on failing tests. `fix` runs both steps either way; it also ends with an error when markdownlint changed a file (pre-commit counts a changed file as a failure), so review the changes and run it again. In `check`, markdownlint only reports: it runs a copy of the commit hook without `--fix`, which runs only when asked for (`--hook-stage manual`).
 
 ## Git hooks
 
@@ -20,21 +33,21 @@ uv run pre-commit install
 
 | When | What runs |
 | --- | --- |
-| every commit | ruff (lint and format), a Markdown style check (markdownlint, which also fixes what it can), some file checks, and a guard that refuses files under `data/` and `personal/` |
+| every commit | ruff (lint and format), a Markdown style check (markdownlint, which also fixes what it can; its read-only copy runs only in `uv run poe check`), some file checks, and a guard that refuses files under `data/` and `personal/` |
 | every push | the tests |
-| GitHub, every push and pull request | the same checks plus the type check (pyright) and the tests with coverage (`.github/workflows/ci.yml`) |
+| GitHub, every push and pull request | `uv run poe check`, the same command as locally: ruff (lint and format check), the type check (pyright), markdownlint only reporting and the tests with coverage; not the file checks or the data guard (`.github/workflows/ci.yml`) |
 
-When a hook changes a file, the commit stops: review the change, add the file again and commit. In CI a fix markdownlint would make fails the run instead of being committed.
+When a hook changes a file, the commit stops: review the change, add the file again and commit. CI changes no file: a Markdown problem fails the run with the list of problems. Since CI runs the `check` task, a check added to or removed from that task in `pyproject.toml` changes CI too.
 
 ## Checks
 
-The same checks as CI, by hand:
+The same checks as CI, in one command:
 
 ```bash
-uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pre-commit run markdownlint-cli2 --all-files && uv run pytest --cov
+uv run poe check
 ```
 
-Or every hook at once: `uv run pre-commit run --all-files`. The settings of each tool are in `pyproject.toml` (`[tool.ruff]`, `[tool.pyright]`, `[tool.pytest.ini_options]`, `[tool.coverage]`); markdownlint's are in `.markdownlint-cli2.yaml`.
+Each one on its own: `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pre-commit run markdownlint-check --hook-stage manual --all-files`, `uv run pytest --cov`. Or every hook at once: `uv run pre-commit run --all-files`. The settings of each tool are in `pyproject.toml` (`[tool.ruff]`, `[tool.pyright]`, `[tool.pytest.ini_options]`, `[tool.coverage]`); markdownlint's are in `.markdownlint-cli2.yaml`.
 
 - **Ruff** lints with a selected set of rule families, listed with a comment each in `pyproject.toml`.
 - **pyright** checks the types of `src/` and `tests/` in standard mode, and also wants the type arguments of every generic (`dict[str, Any]`, never a bare `dict`).
@@ -55,12 +68,10 @@ uv run pytest --cov
 Mutation testing checks how good the tests are, not only how much they run: it makes small deliberate bugs in `src/` (e.g. `<` instead of `<=`) and runs the tests against each one. A bug no test notices ("survived") points at a weak test or a missing corner case.
 
 ```bash
-uv run mutmut run
+uv run poe mutation
 ```
 
-```bash
-uv run mutmut results
-```
+This runs the tests first (a failure shows in seconds, with normal pytest output), then `uv run mutmut run`, then `uv run mutmut results`; mutmut runs the tests again itself (to collect which tests cover what, and a clean run) before it starts. Surviving mutants don't make the run fail, so the results show after every finished run. The two mutmut commands also work on their own, e.g. `uv run mutmut results` to see the last results again.
 
 - **When:** it runs the tests thousands of times, so it is run by hand now and then (before merging a big change, after writing many tests), not in CI or the hooks.
 - **Settings:** `[tool.mutmut]` in `pyproject.toml`; its working folder `mutants/` is git-ignored.

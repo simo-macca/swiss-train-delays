@@ -33,6 +33,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "mutmut>=3.10.0",
+    "poethepoet>=0.49.0",
     "pre-commit>=4.7.0",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
@@ -88,6 +89,37 @@ strict = true
 # matched against the start of the message, <Category> the full import path of the warning
 # class unless it is built in (e.g. polars.exceptions.SomeWarning)
 filterwarnings = ["error"]
+
+[tool.poe.tasks]
+# One command per workflow: uv run poe <task> (uv run poe lists them). Each sequence stops at the
+# first step that fails, except fix.
+
+[tool.poe.tasks.check]
+# Read-only: the Markdown step is the hook's copy without --fix (.pre-commit-config.yaml).
+help = "Every check CI runs, changing nothing: lint, format, types, Markdown, tests with coverage"
+sequence = [
+    "ruff check .",
+    "ruff format --check .",
+    "pyright",
+    "pre-commit run markdownlint-check --hook-stage manual --all-files",
+    "pytest --cov",
+]
+default_item_type = "cmd"
+
+[tool.poe.tasks.mutation]
+# The quick pytest run fails in seconds with normal output; mutmut runs the tests again itself.
+# Surviving mutants don't fail mutmut run, so the results always show after a run.
+help = "Tests, then mutation testing (long), then the mutants no test caught"
+sequence = ["pytest -q", "mutmut run", "mutmut results"]
+default_item_type = "cmd"
+
+[tool.poe.tasks.fix]
+# Changes files: only at the end of the work, before pushing. Both steps always run; the task
+# also fails when markdownlint changed a file (pre-commit's rule), so review and run it again.
+help = "Format Python and fix Markdown style"
+sequence = ["ruff format .", "pre-commit run markdownlint-cli2 --all-files"]
+default_item_type = "cmd"
+ignore_fail = "return_non_zero"
 
 [tool.mutmut]
 # Mutation testing, run by hand now and then (uv run mutmut run): small deliberate bugs in src/;
