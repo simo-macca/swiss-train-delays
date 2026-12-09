@@ -15,6 +15,7 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 - pytest strict in `[tool.pytest.ini_options]`: `addopts = ["-ra"]`, `strict = true` (pytest 9: strict config, markers, xfail, parametrize ids), `filterwarnings = ["error"]` (the suite already passed with `-W error`).
 - `.claude/rules/python-practice.md`: the practices as a rule for Claude (idioms, uv workflow, measured quality gates), and the duty to keep `personal/python-practices/` current.
 - Full type hints in `src/` (the rule says so): `RangeReader.__init__` and `_Ingester.__init__` got `-> None`, `RangeReader.readinto(buffer: Buffer)` writes through `memoryview(buffer).cast("B")`.
+- `.claude/rules/python.md` split: the test conventions moved to `.claude/rules/python-tests.md` (`paths: tests/**/*.py`), so editing `src/` no longer loads them; `python.md` keeps the conventions for all Python code and still loads for tests; it repeats the two test duties that start in `src/` (a test for every new code path, warnings fail the tests).
 
 ## 2026-12-09: personal folder, out of git (user)
 

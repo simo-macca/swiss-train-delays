@@ -11,7 +11,7 @@ paths:
 
 # Common Python practice
 
-The project follows common Python practice; the user's guide to it, with sources and the reason for each choice, is `personal/python-practices/` (git-ignored, local only; index `README.md`, the applied changes `07-what-to-change.md`). This rule keeps new work in line with it. The project's own conventions, including the Ruff, pyright and pytest settings, are in `python.md`; the commands in `CLAUDE.md`.
+The project follows common Python practice; the user's guide to it, with sources and the reason for each choice, is `personal/python-practices/` (git-ignored, local only; index `README.md`, the applied changes `07-what-to-change.md`). This rule keeps new work in line with it. The project's own conventions are in `python.md` (all code, including the Ruff and pyright settings) and `python-tests.md` (tests, including the strict pytest settings); the commands in `CLAUDE.md`.
 
 ## Writing code
 
@@ -30,7 +30,7 @@ The project follows common Python practice; the user's guide to it, with sources
 ## Quality gates
 
 - Measure before tightening: a new Ruff family after `uv run ruff check --select <family> --statistics .`; a pyright check from strict mode after running it on `src` (full strict mode was measured as noise: library types). Record the numbers in the decision.
-- The settings themselves (rule families, `reportMissingTypeArgument`, strict pytest) and how to handle a finding are in `python.md`.
+- The settings themselves and how to handle a finding are in `python.md` (rule families, `reportMissingTypeArgument`) and `python-tests.md` (strict pytest).
 
 ## Keeping the guide current
 
