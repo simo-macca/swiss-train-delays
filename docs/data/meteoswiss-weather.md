@@ -2,13 +2,17 @@
 
 Measurements from about 160 automatic weather stations (the STAC collection says 158), every 10 minutes, also aggregated per hour, day, month and year.
 
-Sources (read 2026-11-25):
+## At a glance
 
-- Dataset docs: <https://opendatadocs.meteoswiss.ch/a-data-groundbased/a1-automatic-weather-stations>
-- File formats, time stamps, update times: <https://opendatadocs.meteoswiss.ch/general/download>
-- Parameter list: <https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_parameters.csv>
-- Station list: <https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv>
-- Terms of use: <https://opendatadocs.meteoswiss.ch/general/terms-of-use>
+| | |
+| --- | --- |
+| Publisher | MeteoSwiss |
+| Content | measurements of about 160 automatic weather stations (SwissMetNet) |
+| Granularity | 10 minutes, hour, day, month, year; one CSV per station, granularity and period |
+| Time stamps | UTC; for 10-minute and hourly values the end of the interval |
+| Where | data.geo.admin.ch, found through the STAC API |
+| Access | open data, no key ([STAC API](../api/meteoswiss-stac.md)) |
+| Licence | CC BY 4.0, "Source: MeteoSwiss" |
 
 How to download it: [../api/meteoswiss-stac.md](../api/meteoswiss-stac.md). Structure of an hourly station file as found in practice: [../files/meteoswiss-smn-hourly-csv.md](../files/meteoswiss-smn-hourly-csv.md).
 
@@ -69,3 +73,13 @@ From `ogd-smn_meta_stations.csv`: Zürich / Fluntern, canton ZH, WIGOS ID `0-200
 ## Licence and attribution
 
 Open data under **CC BY 4.0**. Any reproduction must name the source as **"Source: MeteoSwiss"** and must not suggest that MeteoSwiss endorses the use. No warranty. Excessive download frequency or volume is forbidden and can get you blocked.
+
+## Sources
+
+Official pages, read 2026-11-25:
+
+- Dataset docs: <https://opendatadocs.meteoswiss.ch/a-data-groundbased/a1-automatic-weather-stations>
+- File formats, time stamps, update times: <https://opendatadocs.meteoswiss.ch/general/download>
+- Parameter list: <https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_parameters.csv>
+- Station list: <https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv>
+- Terms of use: <https://opendatadocs.meteoswiss.ch/general/terms-of-use>

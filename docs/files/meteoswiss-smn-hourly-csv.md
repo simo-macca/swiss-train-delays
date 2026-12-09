@@ -2,6 +2,16 @@
 
 The structure and logic of an hourly SwissMetNet station file (`ogd-smn_<station>_h_<period>.csv`, e.g. `ogd-smn_sma_h_recent.csv`), as found when inspecting real files. Dataset background (granularities, periods, update times, licence): [../data/meteoswiss-weather.md](../data/meteoswiss-weather.md).
 
+## At a glance
+
+| | |
+| --- | --- |
+| Encoding, separator | documented as Windows-1252, `;`, CRLF line endings |
+| Columns | 36: `station_abbr`, `reference_timestamp`, 34 parameters |
+| Rows | one per hour, ~8,760 per year (~1.2 MB) |
+| Time stamp | `dd.mm.yyyy HH:MM` in UTC, the end of the hour |
+| Missing values | empty fields; parameters a station doesn't measure are empty columns |
+
 ## Format
 
 - `;`-separated, CRLF line endings, one header line. Documented as Windows-1252; the SMA file inspected was plain ASCII.
