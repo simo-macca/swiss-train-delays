@@ -40,8 +40,18 @@ line-length = 100
 target-version = "py314"
 
 [tool.ruff.lint]
-# pycodestyle, pyflakes, isort, pyupgrade, bugbear
-select = ["E", "F", "I", "UP", "B"]
+select = [
+    "E", "F", "I", "UP", "B",  # pycodestyle, pyflakes, isort, pyupgrade, bugbear
+    "SIM", "C4", "PIE", "FURB", "RUF",  # simpler forms, comprehensions, Ruff's own checks
+    "PTH",  # pathlib instead of os.path and open()
+    "PT",  # pytest style
+    "DTZ",  # dates and times with an explicit time zone
+    "ISC",  # implicit string concatenation
+    "A", "LOG", "G",  # shadowed builtins, logging calls
+]
+# Not selected, mostly noise here: TC (type-only imports, churn in an application), ARG (test
+# fakes take arguments they ignore), FBT (boolean options), TRY/EM (message style), PL (magic
+# numbers, argument counts), S (flags every test assert), N (the uppercase Protocol members)
 
 [tool.pyright]
 # Type check (uv run pyright): the package and the tests, with the project's .venv (also for

@@ -58,8 +58,10 @@ def stop_row(
         return f"24.11.2026 {t}" if t else ""
 
     return ";".join(
-        ["24.11.2026", journey_id, "85:11", "SBB", "SBB", product, "1", "S1", "", "S", flags, flags]
-        + [bpuic, name, time(arr), "", "", time(dep), "", "", flags, ""]
+        [
+            *("24.11.2026", journey_id, "85:11", "SBB", "SBB", product, "1", "S1", "", "S"),
+            *(flags, flags, bpuic, name, time(arr), "", "", time(dep), "", "", flags, ""),
+        ]
     )
 
 
@@ -127,7 +129,8 @@ def test_ingest_writes_typed_parquet(tmp_path):
     assert stadelhofen["bpuic_raw"] == "850300301"
     # 07:20 Swiss winter time (CET, UTC+1) is 06:20 UTC
     assert stadelhofen["arr_scheduled"] == datetime(2026, 11, 24, 6, 20, tzinfo=UTC)
-    assert brugg["is_cancelled"] and brugg["arr_actual"] is None
+    assert brugg["is_cancelled"]
+    assert brugg["arr_actual"] is None
 
 
 def test_delay_label_only_for_confirmed_arrivals(cleaned):
@@ -150,7 +153,8 @@ def test_journey_after_midnight_keeps_its_operating_day(cleaned):
     assert oerlikon["line"] == "S"
     # 25.11 00:10 CET is still 24.11 23:10 UTC
     assert flughafen["arr_scheduled"] == datetime(2026, 11, 24, 23, 10, tzinfo=UTC)
-    assert flughafen["arr_delay_min"] == 4.5 and flughafen["is_delayed"]
+    assert flughafen["arr_delay_min"] == 4.5
+    assert flughafen["is_delayed"]
 
 
 def test_night_sbahn_is_kept(cleaned):
@@ -202,7 +206,8 @@ def test_clock_change_hour_gets_no_label(cleaned):
     assert df["has_clock_change_time"].to_list() == [True, True]
     hb, oerlikon = df.iter_rows(named=True)
     assert hb["dep_scheduled"] is None  # 02:10 can't be placed in summer or winter time
-    assert oerlikon["arr_scheduled"] is None and oerlikon["arr_delay_min"] is None
+    assert oerlikon["arr_scheduled"] is None
+    assert oerlikon["arr_delay_min"] is None
     assert df["is_implausible_delay"].to_list() == [False, False]  # missing, not implausible
 
 
@@ -231,7 +236,8 @@ def test_march_clock_change_hour_gets_no_label(tmp_path):
     df = journey(pl.read_parquet(ingest(march, tmp_path / "out")), "test:s-dst")
     assert df["operating_day"].to_list() == [date(2026, 3, 28)] * 2
     assert df["has_clock_change_time"].to_list() == [True, True]
-    assert df["dep_scheduled"][0] is None and df["arr_scheduled"][1] is None
+    assert df["dep_scheduled"][0] is None
+    assert df["arr_scheduled"][1] is None
     assert df["arr_delay_min"].to_list() == [None, None]
 
 

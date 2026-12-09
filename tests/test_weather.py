@@ -37,7 +37,8 @@ def test_clean_types_names_and_utc_interval():
 def test_empty_fields_become_null():
     df = clean(read_weather(WEATHER_SAMPLE))
     last = df.row(2, named=True)
-    assert last["snow_depth_cm"] is None and last["wind_speed_mean_kmh"] is None
+    assert last["snow_depth_cm"] is None
+    assert last["wind_speed_mean_kmh"] is None
     # Parameters not measured at the station are empty columns
     assert df["soil_temp_5cm_c"].null_count() == df.height
 

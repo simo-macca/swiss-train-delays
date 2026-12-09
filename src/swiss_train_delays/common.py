@@ -138,7 +138,7 @@ def exclusive_lock(lock_path: Path) -> Iterator[None]:
         yield
         return
     lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock_path, "w") as f:
+    with lock_path.open("w") as f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             logger.debug("holding the run lock %s", lock_path)

@@ -81,7 +81,8 @@ def test_each_retry_is_logged_as_a_warning(server, caplog):
     server.fail_next = [503]
     assert http_client.fetch_bytes("https://x/file").content == b"ok"
     retries = [r for r in caplog.records if r.levelno == logging.WARNING]
-    assert len(retries) == 1 and "Retrying" in retries[0].getMessage()
+    assert len(retries) == 1
+    assert "Retrying" in retries[0].getMessage()
     assert retries[0].name == "swiss_train_delays.http_client"
 
 
@@ -113,9 +114,11 @@ def test_range_reader_rejects_a_wrong_answer(
 def test_range_reader_reads_and_seeks(server):
     server.files["https://x/file.zip"] = b"0123456789"
     reader = http_client.RangeReader.open("https://x/file.zip")
-    assert reader.size == 10 and reader.read(4) == b"0123"
+    assert reader.size == 10
+    assert reader.read(4) == b"0123"
     reader.seek(-3, io.SEEK_END)
-    assert reader.tell() == 7 and reader.read(10) == b"789"
+    assert reader.tell() == 7
+    assert reader.read(10) == b"789"
     requests = len(server.requests)
     assert reader.read(1) == b""  # end of the file
     assert len(server.requests) == requests  # answered without a request
@@ -135,9 +138,11 @@ def test_range_reader_reads_single_bytes(server):
     server.files["https://x/file.zip"] = b"0123456789"
     reader = http_client.RangeReader.open("https://x/file.zip")
     reader.seek(4)
-    assert reader.read(1) == b"4" and reader.read(1) == b"5"  # one byte: end == start
+    assert reader.read(1) == b"4"
+    assert reader.read(1) == b"5"  # one byte: end == start
     reader.seek(9)
-    assert reader.read(1) == b"9" and reader.read(1) == b""  # the last byte, then the end
+    assert reader.read(1) == b"9"
+    assert reader.read(1) == b""  # the last byte, then the end
 
 
 def test_download_file_creates_missing_folders(server, tmp_path):
@@ -157,6 +162,7 @@ def test_client_is_built_once_and_shared(monkeypatch):
     monkeypatch.setattr(http_client, "_client", None)  # as at the start of a run
     shared = http_client.client()
     try:
-        assert isinstance(shared, httpx.Client) and http_client.client() is shared
+        assert isinstance(shared, httpx.Client)
+        assert http_client.client() is shared
     finally:
         shared.close()
