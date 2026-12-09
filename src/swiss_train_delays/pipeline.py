@@ -65,7 +65,7 @@ class _Ingester:
 
     def __init__(
         self, mode: str, ingest: Callable[[Path, Path], Path], out_dir: Path, report: Report
-    ):
+    ) -> None:
         if mode not in INGEST_MODES:
             raise ValueError(f"ingest must be one of {INGEST_MODES}, not {mode!r}")
         self.mode, self.ingest, self.out_dir, self.report = mode, ingest, out_dir, report
@@ -257,7 +257,7 @@ def _download_days(
 
     queue = iter(todo)
     pool = ThreadPoolExecutor(max_workers=workers)
-    running: dict[Future, date] = {}
+    running: dict[Future[Path | None], date] = {}
     try:
         for day in itertools.islice(queue, workers):
             running[pool.submit(fetch, day)] = day

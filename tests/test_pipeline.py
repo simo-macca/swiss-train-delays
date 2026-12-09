@@ -53,7 +53,8 @@ class TestFetchTrains:
 
         report = fetch_trains(october[0], november[-1], dirs, workers=1)
 
-        assert len(report.written) == 5 and report.missing == []
+        assert len(report.written) == 5
+        assert report.missing == []
         assert train_source.downloads("archive") == [*october, november[0]]  # 404 once
         assert train_source.downloads("page") == november
         # the first November day: archive asked first, then the page
@@ -92,7 +93,8 @@ class TestFetchTrains:
         ]
 
         report = fetch_trains(NOT_ARCHIVED, NOT_ARCHIVED, dirs)
-        assert report.missing == ["2026-09-01"] and report.written == []
+        assert report.missing == ["2026-09-01"]
+        assert report.written == []
 
     def test_raw_csv_already_there_is_only_cleaned(self, train_source, dirs):
         write_train_day(dirs.raw, RECENT)
@@ -133,7 +135,8 @@ class TestFetchTrains:
         assert names(report.written) == ["2026-11-24.parquet"]
 
         report = pipeline.fetch_trains(ARCHIVED, ARCHIVED, raw, tmp_path / "none", ingest="none")
-        assert report.written == [] and report.downloaded == [raw / "2026-10-15_istdaten.csv"]
+        assert report.written == []
+        assert report.downloaded == [raw / "2026-10-15_istdaten.csv"]
         assert (raw / "2026-10-15_istdaten.csv").exists()  # nothing cleaned, nothing deleted
 
         with pytest.raises(ValueError, match="ingest must be one of"):
@@ -216,7 +219,8 @@ class TestFetchTrains:
         csv.unlink()  # only the staged copy
         for day in (RECENT, ARCHIVED):
             report = fetch_trains(day, day, dirs, ingest="none", staged_dir=dirs.staged)
-            assert report.skipped == [day.isoformat()] and report.written == []
+            assert report.skipped == [day.isoformat()]
+            assert report.written == []
         assert train_source.calls == []
 
     def test_debug_log_names_what_is_cleaned_without_download(self, train_source, dirs, debug_logs):
@@ -250,7 +254,8 @@ class TestFetchTrains:
         [cleaned] = [m for m in messages if m.startswith("cleaned 2026-11-01_istdaten.csv")]
         pattern = rf"cleaned 2026-11-01_istdaten\.csv -> {re.escape(str(out))} in (.+) s"
         took = re.fullmatch(pattern, cleaned)
-        assert took and float(took.group(1)) < 60  # seconds, not a timestamp
+        assert took
+        assert float(took.group(1)) < 60  # seconds, not a timestamp
         assert f"deleted the raw file {csv}" in messages
 
     def test_exactly_workers_downloads_run_at_the_same_time(self, train_source, dirs):
@@ -273,7 +278,8 @@ class TestFetchTrains:
 
         train_source.before = count
         report = fetch_trains(days[0], days[-1], dirs, workers=2)
-        assert peak == 2 and len(report.written) == 10
+        assert peak == 2
+        assert len(report.written) == 10
         assert names(report.written) == sorted(names(report.written))
 
 
@@ -308,7 +314,8 @@ class TestFetchWeather:
         assert f"downloaded {dirs.raw / self.NAME}" in debug_logs.messages
         assert (dirs.raw / self.NAME).exists()  # kept: its ETag tells if it changed next time
         second = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)  # unchanged, cleaned
-        assert second.written == [] and second.skipped == [self.NAME]
+        assert second.written == []
+        assert second.skipped == [self.NAME]
         assert debug_messages(debug_logs)[-1] == (
             f"{self.NAME}: unchanged on the server and already cleaned"
         )
@@ -342,14 +349,16 @@ class TestFetchWeather:
         pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, force=True)  # no ETag yet: fine
         etag.unlink()
         report = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, ingest="none")
-        assert names(report.downloaded) == [self.NAME] and report.written == []  # not cleaned
+        assert names(report.downloaded) == [self.NAME]
+        assert report.written == []  # not cleaned
         pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out, force=True)
         assert etag_seen == [False, False, False]  # force deleted the saved ETag before asking
 
     def test_station_without_hourly_files_is_reported_by_pattern(self, monkeypatch, dirs, caplog):
         monkeypatch.setattr(download, "station_files", lambda station: {"other.csv": "https://x"})
         report = pipeline.fetch_weather("XYZ", 2025, dirs.raw, dirs.out)
-        assert report.missing == ["ogd-smn_xyz_h_*.csv"] and report.written == []
+        assert report.missing == ["ogd-smn_xyz_h_*.csv"]
+        assert report.written == []
         assert warning_messages(caplog) == ["no hourly files for station XYZ"]
 
     def test_debug_log_names_the_files_and_why_one_is_skipped(self, changed, dirs, debug_logs):
@@ -368,7 +377,8 @@ class TestFetchWeather:
 
         monkeypatch.setattr(download, "station_files", down)
         report = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)
-        assert report.missing == ["ogd-smn_sma_h_*.csv"] and report.written == []
+        assert report.missing == ["ogd-smn_sma_h_*.csv"]
+        assert report.written == []
         assert warning_messages(caplog) == [
             "not available: the file list of station sma: connection refused"
         ]
@@ -389,7 +399,8 @@ class TestFetchWeather:
         monkeypatch.setattr(download, "station_files", lambda station: files)
         monkeypatch.setattr(download, "download_if_changed", download_if_changed)
         report = pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)
-        assert report.missing == [history] and names(report.written) == ["sma_h_recent.parquet"]
+        assert report.missing == [history]
+        assert names(report.written) == ["sma_h_recent.parquet"]
         assert warning_messages(caplog) == [f"not available: {history}: HTTP 503 after 4 attempts"]
 
     def test_disk_error_while_downloading_weather_stops_the_run(self, monkeypatch, dirs):

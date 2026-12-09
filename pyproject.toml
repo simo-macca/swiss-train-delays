@@ -2,6 +2,9 @@
 name = "swiss-train-delays"
 version = "0.1.0"
 description = "Predicting train delays in the Zurich S-Bahn area from Swiss open data"
+readme = "README.md"
+license = "MIT"  # SPDX expression (PEP 639); the text is in LICENSE
+license-files = ["LICENSE"]
 authors = [
     { name = "Simone Maccario", email = "simone.maccario04@gmail.com" }
 ]
@@ -16,6 +19,9 @@ dependencies = [
     "typer>=0.29.3",
 ]
 
+[project.urls]
+Repository = "https://github.com/simo-macca/swiss-train-delays"
+
 [project.scripts]
 # `uv run swiss-train-delays ...`; `python -m swiss_train_delays ...` works the same (__main__.py)
 swiss-train-delays = "swiss_train_delays.cli:main"
@@ -26,7 +32,6 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "jupyter>=1.1.1",
     "mutmut>=3.10.0",
     "pre-commit>=4.7.0",
     "pyright>=1.1.414",
@@ -34,14 +39,31 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
+notebooks = [
+    "jupyter>=1.1.1",
+]
+
+[tool.uv]
+# `uv sync` and `uv run` install both groups; CI skips the notebooks (UV_NO_GROUP=notebooks)
+default-groups = ["dev", "notebooks"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py314"
 
 [tool.ruff.lint]
-# pycodestyle, pyflakes, isort, pyupgrade, bugbear
-select = ["E", "F", "I", "UP", "B"]
+select = [
+    "E", "F", "I", "UP", "B",  # pycodestyle, pyflakes, isort, pyupgrade, bugbear
+    "SIM", "C4", "PIE", "FURB", "RUF",  # simpler forms, comprehensions, Ruff's own checks
+    "PTH",  # pathlib instead of os.path and open()
+    "PT",  # pytest style
+    "DTZ",  # dates and times with an explicit time zone
+    "ISC",  # implicit string concatenation
+    "A", "LOG", "G",  # shadowed builtins, logging calls
+]
+# Not selected, mostly noise here: TC (type-only imports, churn in an application), ARG (test
+# fakes take arguments they ignore), FBT (boolean options), TRY/EM (message style), PL (magic
+# numbers, argument counts), S (flags every test assert), N (the uppercase Protocol members)
 
 [tool.pyright]
 # Type check (uv run pyright): the package and the tests, with the project's .venv (also for
@@ -51,9 +73,21 @@ venvPath = "."
 venv = ".venv"
 pythonVersion = "3.14"
 typeCheckingMode = "standard"
+# One check from strict mode: a generic type needs its arguments (dict[str, Any], not dict).
+# Full strict mode mostly reports library values of unknown type, so it stays off.
+reportMissingTypeArgument = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = ["-ra"]  # a summary line for every test that did not pass
+# All strictness options (pytest 9): a misspelt marker or option is an error, a test marked xfail
+# that passes fails, two parametrize cases with the same id are an error
+strict = true
+# Every warning fails the test, so a deprecation is fixed when it appears. For a warning that
+# can't be fixed here, add "ignore:<message>:<Category>" after "error": <message> is a regex
+# matched against the start of the message, <Category> the full import path of the warning
+# class unless it is built in (e.g. polars.exceptions.SomeWarning)
+filterwarnings = ["error"]
 
 [tool.mutmut]
 # Mutation testing, run by hand now and then (uv run mutmut run): small deliberate bugs in src/;

@@ -71,7 +71,7 @@ PARAMETERS: dict[str, tuple[str, type[pl.DataType]]] = {
     "tso020hs": ("soil_temp_20cm_c", pl.Float64),
 }
 
-EXPECTED_HEADER = ["station_abbr", "reference_timestamp", *PARAMETERS]
+EXPECTED_HEADER = ("station_abbr", "reference_timestamp", *PARAMETERS)
 
 
 def is_hourly_csv(name: str) -> bool:
@@ -89,7 +89,7 @@ def read_weather(path: str | Path) -> pl.DataFrame:
     """Read one hourly station CSV with every column as a string; fail on an unexpected header."""
     raw = pl.read_csv(path, separator=";", encoding="windows-1252", infer_schema=False)
 
-    if raw.columns != EXPECTED_HEADER:
+    if tuple(raw.columns) != EXPECTED_HEADER:  # a list never equals a tuple
         missing = [c for c in EXPECTED_HEADER if c not in raw.columns]
         extra = [c for c in raw.columns if c not in EXPECTED_HEADER]
 

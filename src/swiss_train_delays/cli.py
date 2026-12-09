@@ -25,7 +25,7 @@ code 2. A long summary table shows only the rows worth a look (common.print_tabl
 import logging
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, NoReturn
@@ -301,7 +301,7 @@ def download(
     no_join: NoJoin = False,
 ) -> None:
     first = start.date()
-    last = end.date() if end else date.today() - timedelta(days=1)
+    last = end.date() if end else datetime.now().astimezone().date() - timedelta(days=1)
     if last < first:
         _fail(f"--to ({last}) is before --from ({first})")
     names = list(DATASETS) if dataset == "all" else [dataset.value]

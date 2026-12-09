@@ -11,8 +11,8 @@ Layers, one file per day:
 Run it through the command line in `swiss_train_delays.cli`.
 
 ingest_all processes the files one after another, so memory use stays that of one day. It stops
-at the first file that fails (e.g. a forecast time without seconds, never seen so far; see
-personal/NOTES.md); files already written stay.
+at the first file that fails (e.g. a forecast time without seconds: the format allows it, but
+none has appeared so far); files already written stay.
 
 Steps, all on a lazy Polars query (the ~660 MB CSV is never loaded completely):
 
@@ -20,7 +20,8 @@ Steps, all on a lazy Polars query (the ~660 MB CSV is never loaded completely):
    "1300142LUINO1". Columns that older files lack (SLOID before 2025-10-13) are added empty.
 2. Normalise the stop ID (BPUIC field) to the 7-digit stop code.
 3. Keep S-Bahn trains (day and night, SBAHN_CATEGORIES) whose journey calls at least one
-   station in ZURICH_STATIONS, and of those journeys only the Swiss stops (why: personal/NOTES.md).
+   station in ZURICH_STATIONS (a small region to start with, which can grow later), and of
+   those journeys only the Swiss stops.
 4. Parse dates, times and booleans; convert the times from Swiss local time to UTC, the time
    zone of the weather data.
 5. Rename the columns to English.
@@ -69,26 +70,26 @@ COLUMNS: dict[str, str] = {
     "SLOID": "sloid",
 }
 
-KEY_COLUMNS = ["operating_day", "journey_id", "stop_id"]
-LABEL_COLUMNS = ["arr_delay_min", "is_delayed"]
-FLAG_COLUMNS = ["has_clock_change_time", "is_implausible_delay"]  # why a label is missing
+KEY_COLUMNS = ("operating_day", "journey_id", "stop_id")
+LABEL_COLUMNS = ("arr_delay_min", "is_delayed")
+FLAG_COLUMNS = ("has_clock_change_time", "is_implausible_delay")  # why a label is missing
 SUMMARY_CHECKS = ("clock_change_rows", "implausible_delays")  # days worth a look (summary)
 # Output: key columns, then the COLUMNS order, then the label, then the flags
-OUTPUT_COLUMNS = [
+OUTPUT_COLUMNS = (
     *KEY_COLUMNS,
     *(c for c in COLUMNS.values() if c not in KEY_COLUMNS),
     *LABEL_COLUMNS,
     *FLAG_COLUMNS,
-]
+)
 
 # Columns missing in older files: SLOID only exists from 2025-10-13 on (21 instead of 22 columns
 # from 2025-07-13, the first v2 day, to 2025-10-12).
-OPTIONAL_COLUMNS = ["SLOID"]
+OPTIONAL_COLUMNS = ("SLOID",)
 
-BOOL_COLUMNS = ["ZUSATZFAHRT_TF", "FAELLT_AUS_TF", "DURCHFAHRT_TF"]
+BOOL_COLUMNS = ("ZUSATZFAHRT_TF", "FAELLT_AUS_TF", "DURCHFAHRT_TF")
 SCHEDULED_FORMAT = "%d.%m.%Y %H:%M"  # minute precision
 ACTUAL_FORMAT = "%d.%m.%Y %H:%M:%S"  # second precision
-TIME_COLUMNS = ["ANKUNFTSZEIT", "AN_PROGNOSE", "ABFAHRTSZEIT", "AB_PROGNOSE"]
+TIME_COLUMNS = ("ANKUNFTSZEIT", "AN_PROGNOSE", "ABFAHRTSZEIT", "AB_PROGNOSE")
 LOCAL_TIME_ZONE = "Europe/Zurich"  # assumed: the source doesn't document a time zone
 
 DELAY_THRESHOLD_MIN = 3  # a stop counts as delayed at >= 3 min late
@@ -126,7 +127,7 @@ ZURICH_STATIONS: dict[int, str] = {
 }
 
 # Service categories counted as S-Bahn: day S-Bahn and the night S-Bahn of weekend nights
-SBAHN_CATEGORIES = ["S", "SN"]
+SBAHN_CATEGORIES = ("S", "SN")
 
 SWISS_MIN, SWISS_MAX = 8_500_000, 8_599_999  # Swiss stop codes start with country code 85
 
@@ -209,12 +210,14 @@ def filter_zurich_sbahn(raw: pl.LazyFrame) -> pl.LazyFrame:
 def add_delay_label() -> list[pl.Expr]:
     """Arrival delay in minutes (`arr_delay_min`) and the flag `is_implausible_delay`.
 
-    The delay is null unless the arrival is a usable label (why each rule: personal/NOTES.md):
+    The delay is null unless the arrival is a usable label:
     - confirmed: status REAL (PROGNOSE, GESCHAETZT and UNBEKANNT were never measured);
     - the train really stopped: not cancelled and not passed through (late trains skip stops to
       catch up, so a pass-through is a consequence of the delay);
-    - both times known: null in a clock-change hour;
-    - plausible: within DELAY_RANGE_MIN; outside it the row is flagged `is_implausible_delay`.
+    - both times known: null in a clock-change hour (the source gives no time zone, so the
+      repeated or missing hour can't be placed);
+    - plausible: within DELAY_RANGE_MIN; outside it the time is a data error (e.g. dated a day
+      off) and the row is flagged `is_implausible_delay`.
     """
     delay = (pl.col("arr_actual") - pl.col("arr_scheduled")).dt.total_seconds(fractional=True) / 60
     stopped = (

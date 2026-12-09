@@ -1,4 +1,5 @@
 import shutil
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import polars as pl
@@ -37,7 +38,8 @@ def test_clean_types_names_and_utc_interval():
 def test_empty_fields_become_null():
     df = clean(read_weather(WEATHER_SAMPLE))
     last = df.row(2, named=True)
-    assert last["snow_depth_cm"] is None and last["wind_speed_mean_kmh"] is None
+    assert last["snow_depth_cm"] is None
+    assert last["wind_speed_mean_kmh"] is None
     # Parameters not measured at the station are empty columns
     assert df["soil_temp_5cm_c"].null_count() == df.height
 
@@ -56,7 +58,7 @@ def test_empty_fields_become_null():
         ),
     ],
 )
-def test_unexpected_header_fails(tmp_path, header: list[str], message: str):
+def test_unexpected_header_fails(tmp_path, header: Sequence[str], message: str):
     bad = tmp_path / "ogd-smn_sma_h_recent.csv"
     bad.write_text(";".join(header) + "\n")
     with pytest.raises(ValueError, match=message):

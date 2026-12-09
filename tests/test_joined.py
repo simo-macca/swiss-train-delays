@@ -94,9 +94,11 @@ def test_weather_values_come_from_the_row_of_that_hour(processed):
 def test_rows_without_time_or_published_weather_keep_empty_weather(processed):
     df = join_sample(processed)
     dst = journey(df, "test:s-dst")  # clock-change hour: no scheduled time
-    assert dst["weather_hour"].null_count() == 2 and dst["air_temp_2m_mean_c"].null_count() == 2
+    assert dst["weather_hour"].null_count() == 2
+    assert dst["air_temp_2m_mean_c"].null_count() == 2
     late = journey(df, "test:s-midnight")  # 23:10 UTC: no weather in the sample for that hour
-    assert late["weather_hour"].null_count() == 0 and late["air_temp_2m_mean_c"].null_count() == 2
+    assert late["weather_hour"].null_count() == 0
+    assert late["air_temp_2m_mean_c"].null_count() == 2
 
 
 def test_has_weather_marks_the_rows_that_found_their_weather(processed):
@@ -178,7 +180,8 @@ def test_history_file_fills_hours_the_recent_file_lacks(processed):
     )
     history.write_parquet(processed / "weather" / "sma_h_historical_2020-2029.parquet")
     sn1 = journey(join_sample(processed), "test:sn1")
-    assert sn1["air_temp_2m_mean_c"].to_list() == [-3.0, -3.0] and sn1["has_weather"].all()
+    assert sn1["air_temp_2m_mean_c"].to_list() == [-3.0, -3.0]
+    assert sn1["has_weather"].all()
 
 
 def test_recent_file_wins_where_two_weather_files_cover_the_same_hour(processed):
@@ -238,7 +241,7 @@ def test_rule_that_assigns_a_station_without_weather_is_an_error(processed):
             )
             return rows.with_columns(weather_station=station)
 
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(ValueError, match="the station rule gave rows a station without") as error:
         join_sample(processed, ForgetfulRule())
     assert str(error.value).startswith(
         "the station rule gave rows a station without weather: "
@@ -286,7 +289,8 @@ def test_missing_station_weather_is_an_error(processed):
 
 def test_station_name_is_case_insensitive(processed):
     df = join_sample(processed, joined.SingleStation("sma"))
-    assert set(df["weather_station"]) == {"SMA"} and df["air_temp_2m_mean_c"].count() == 12
+    assert set(df["weather_station"]) == {"SMA"}
+    assert df["air_temp_2m_mean_c"].count() == 12
 
 
 def test_join_all_needs_cleaned_train_days(tmp_path):
@@ -321,7 +325,8 @@ def test_join_day_on_its_own_finds_the_stations_itself(processed):
     hourly = joined.hourly_weather(processed / "weather")
     day = processed / "trains" / "2026-11-24.parquet"
     df = joined.join_day(day, hourly, joined.SingleStation()).collect()
-    assert df.height == 18 and df["air_temp_2m_mean_c"].count() == 12
+    assert df.height == 18
+    assert df["air_temp_2m_mean_c"].count() == 12
 
 
 def test_train_day_without_rows_joins_to_an_empty_day(processed):
@@ -329,7 +334,8 @@ def test_train_day_without_rows_joins_to_an_empty_day(processed):
     full_schema = join_sample(processed).schema
     pl.read_parquet(day).head(0).write_parquet(day)  # e.g. a day with no S-Bahn data
     df = join_sample(processed)
-    assert df.height == 0 and df.schema == full_schema  # same columns and types, no rows
+    assert df.height == 0
+    assert df.schema == full_schema  # same columns and types, no rows
 
 
 def test_two_weather_rows_for_one_hour_are_an_error(processed):

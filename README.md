@@ -6,7 +6,7 @@ Personal portfolio project: predicting train delays in the Zurich S-Bahn area fr
 
 ## Quick start
 
-Requires [uv](https://docs.astral.sh/uv/); uv installs Python 3.14 if needed.
+Requires [uv](https://docs.astral.sh/uv/); uv installs Python 3.14 if needed. `uv sync` installs everything, including jupyter for the notebooks; to leave jupyter out, set `UV_NO_GROUP=notebooks` in the environment (a flag on `uv sync` alone is undone by the next `uv run`).
 
 ```bash
 uv sync
@@ -206,3 +206,7 @@ data/             raw/, staged/, processed/ (git-ignored)
 notebooks/        local exploration notebooks (git-ignored)
 personal/         the author's own notes (git-ignored)
 ```
+
+## Licence
+
+MIT, see [`LICENSE`](LICENSE). The data comes from opentransportdata.swiss and MeteoSwiss under their own terms of use.

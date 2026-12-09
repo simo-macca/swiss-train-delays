@@ -2,6 +2,22 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-09: common Python practice applied (user)
+
+[Why](../../personal/NOTES.md#2026-12-09-common-python-practice-applied).
+
+- Ruff `select` adds `SIM`, `C4`, `PIE`, `FURB`, `RUF`, `PTH`, `PT`, `DTZ`, `ISC`, `A`, `LOG`, `G`; not selected after measuring: `TC`, `ARG`, `FBT`, `TRY`, `EM`, `PL`, `S`, `N`. Findings fixed by hand: 51 `assert a and b` split (PT018), `common.exclusive_lock` uses `Path.open`, `download --to` default uses `datetime.now().astimezone().date()` (same local date as `date.today()`, now explicit), a `pytest.raises` with `match=`, small test simplifications.
+- Constant column lists and categories are tuples: `trains.KEY_COLUMNS`, `LABEL_COLUMNS`, `FLAG_COLUMNS`, `OUTPUT_COLUMNS`, `OPTIONAL_COLUMNS`, `BOOL_COLUMNS`, `TIME_COLUMNS`, `SBAHN_CATEGORIES`, `joined.KEY_COLUMNS`, `PARAMETER_COLUMNS`, `weather.EXPECTED_HEADER` (compared as `tuple(raw.columns)`). Not annotated `Final`: it would have to go on every constant to be consistent, and tuples already cannot be changed.
+- pyright `reportMissingTypeArgument = "error"` on top of standard mode; fixed: `download._plain_text`, `download.daily_files_from_ckan` (`dict[str, Any]`), `pipeline._download_days` (`Future[Path | None]`), `test_cli.FakePipeline.calls`.
+- `common.logger` right after the imports, as in every other module (it sat between two constants).
+- `pyproject.toml`: `readme = "README.md"`, `license = "MIT"`, `license-files = ["LICENSE"]` (user's choice: MIT), `[project.urls] Repository`. `LICENSE` with the MIT text, copyright 2026 Simone Maccario.
+- jupyter moved from `dev` to a `notebooks` dependency group, `[tool.uv] default-groups = ["dev", "notebooks"]`; CI sets `UV_NO_GROUP: notebooks` for the whole job (a `--no-group` flag on `uv sync` alone is undone by the next `uv run`, which syncs the default groups again). Relocked from the previous `uv.lock`, so no version changed.
+- pytest strict in `[tool.pytest.ini_options]`: `addopts = ["-ra"]`, `strict = true` (pytest 9: strict config, markers, xfail, parametrize ids), `filterwarnings = ["error"]` (the suite already passed with `-W error`).
+- `.claude/rules/python-practice.md`: the practices as a rule for Claude (idioms, uv workflow, measured quality gates), and the duty to keep `personal/python-practices/` current.
+- Full type hints in `src/` (the rule says so): `RangeReader.__init__` and `_Ingester.__init__` got `-> None`, `RangeReader.readinto(buffer: Buffer)` writes through `memoryview(buffer).cast("B")`.
+- `.claude/rules/python.md` split: the test conventions moved to `.claude/rules/python-tests.md` (`paths: tests/**/*.py`), so editing `src/` no longer loads them; `python.md` keeps the conventions for all Python code and still loads for tests; it repeats the two test duties that start in `src/` (a test for every new code path, warnings fail the tests).
+- No code points to `personal/` (rule in `python.md`): the six pointers in `trains.py` (module docstring twice, `add_delay_label`), `joined.py` (module docstring, `DEFAULT_STATION`) and `test_trains.py` now state the reason itself, taken from the matching NOTES entries.
+
 ## 2026-12-09: personal folder, out of git (user)
 
 [Why](../../personal/NOTES.md#2026-12-09-personal-files-out-of-git-history-rewritten).

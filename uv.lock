@@ -2043,6 +2043,7 @@ wheels = [
 name = "swiss-train-delays"
 version = "0.1.0"
 source = { editable = "." }
+default-groups = ["dev", "notebooks"]
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "duckdb" },
@@ -2055,13 +2056,15 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "jupyter" },
     { name = "mutmut" },
     { name = "pre-commit" },
     { name = "pyright" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
+]
+notebooks = [
+    { name = "jupyter" },
 ]
 
 [package.metadata]
@@ -2077,7 +2080,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "jupyter", specifier = ">=1.1.1" },
     { name = "mutmut", specifier = ">=3.10.0" },
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pyright", specifier = ">=1.1.414" },
@@ -2085,6 +2087,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "ruff", specifier = ">=0.17.6" },
 ]
+notebooks = [{ name = "jupyter", specifier = ">=1.1.1" }]
 
 [[package]]
 name = "tenacity"

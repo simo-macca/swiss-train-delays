@@ -36,7 +36,8 @@ def test_write_parquet_writes_next_to_the_output(monkeypatch, tmp_path):
     monkeypatch.setattr(common.tempfile, "mkdtemp", mkdtemp)
     write_parquet(pl.DataFrame({"x": [1]}), tmp_path / "day.parquet")
     [tmp_dir] = made
-    assert Path(tmp_dir).parent == tmp_path and Path(tmp_dir).name.startswith(".day.parquet.")
+    assert Path(tmp_dir).parent == tmp_path
+    assert Path(tmp_dir).name.startswith(".day.parquet.")
 
 
 @pytest.mark.parametrize(
@@ -61,7 +62,10 @@ def test_print_table_shows_every_row_and_long_names(capsys):
     files = [long_name] + [f"day {i}" for i in range(29)]  # longer than FULL_TABLE_ROWS
     common.print_table(pl.DataFrame({"file": files}))  # no checks: always in full
     out = capsys.readouterr().out
-    assert long_name in out and "day 28" in out and "…" not in out and "shape" not in out
+    assert long_name in out
+    assert "day 28" in out
+    assert "…" not in out
+    assert "shape" not in out
 
 
 def summary_table(rows: int, flagged: dict[int, int]) -> pl.DataFrame:
@@ -78,7 +82,8 @@ def summary_table(rows: int, flagged: dict[int, int]) -> pl.DataFrame:
 def test_print_table_in_full_up_to_the_limit(capsys):
     common.print_table(summary_table(common.FULL_TABLE_ROWS, {3: 1}), ("bad", "other"))
     out = capsys.readouterr().out
-    assert f"day {common.FULL_TABLE_ROWS - 1:02}" in out and "files" not in out
+    assert f"day {common.FULL_TABLE_ROWS - 1:02}" in out
+    assert "files" not in out
 
 
 def test_long_table_shows_only_the_rows_to_check(capsys):
@@ -98,10 +103,12 @@ def test_long_table_without_rows_to_check_is_one_line(capsys):
 
 def test_only_one_run_can_hold_the_lock(tmp_path):
     lock = tmp_path / "raw" / ".run.lock"
-    with exclusive_lock(lock):
-        with pytest.raises(AlreadyRunning, match="already working"):
-            with exclusive_lock(lock):
-                pass
+    with (
+        exclusive_lock(lock),
+        pytest.raises(AlreadyRunning, match="already working"),
+        exclusive_lock(lock),  # a second run while the first holds the lock
+    ):
+        pass
     with exclusive_lock(lock):  # free again once the first run ended
         pass
 
@@ -119,7 +126,8 @@ def test_remove_dir_tries_again_while_a_writer_is_still_busy(monkeypatch, tmp_pa
 
     monkeypatch.setattr(common.shutil, "rmtree", busy_once)
     common._remove_dir(folder, wait_s=0)
-    assert len(attempts) == 2 and not folder.exists()
+    assert len(attempts) == 2
+    assert not folder.exists()
 
 
 def test_remove_dir_gives_up_with_a_warning(monkeypatch, tmp_path, caplog):

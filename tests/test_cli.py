@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -46,7 +47,7 @@ class FakePipeline:
     """Stands in for pipeline.fetch_trains / fetch_weather: records each call as
     (name, args, options) and returns the Report stored under the name (default: empty)."""
 
-    calls: list[tuple[str, tuple, dict]] = field(default_factory=list)
+    calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = field(default_factory=list)
     reports: dict[str, pipeline.Report] = field(default_factory=dict)
 
     def function(self, name: str) -> Callable[..., pipeline.Report]:
@@ -102,7 +103,8 @@ def test_join_adds_the_weather_and_prints_the_summary(raw_dir, tmp_path):
     result = run("join", "--out-dir", out)
     assert result.exit_code == 0, result.output
     assert names((out / "joined").iterdir()) == ["2026-11-24.parquet"]
-    assert "with_weather" in result.output and "SMA" in result.output
+    assert "with_weather" in result.output
+    assert "SMA" in result.output
     assert result.stdout.splitlines()[-1] == f"joined: 1 days in {out / 'joined'}"
 
 
@@ -110,7 +112,8 @@ def test_join_with_a_station_not_downloaded_gives_an_error(raw_dir, tmp_path):
     out = tmp_path / "processed"
     assert run("all", "--raw-dir", raw_dir, "--out-dir", out).exit_code == 0
     result = run("join", "--station", "XYZ", "--out-dir", out)
-    assert result.exit_code == 2 and "no hourly weather for station XYZ" in result.output
+    assert result.exit_code == 2
+    assert "no hourly weather for station XYZ" in result.output
 
 
 def test_one_dataset_one_file(raw_dir, tmp_path, caplog):
@@ -121,7 +124,8 @@ def test_one_dataset_one_file(raw_dir, tmp_path, caplog):
     assert names(out.rglob("*.parquet")) == ["sma_h_recent.parquet"]
     # each file written is a debug message, not a result line; the table names the file
     assert f"wrote {out / 'weather' / 'sma_h_recent.parquet'}" in debug_messages(caplog)
-    assert "wrote" not in result.stdout and "sma_h_recent.parquet" in result.stdout
+    assert "wrote" not in result.stdout
+    assert "sma_h_recent.parquet" in result.stdout
     assert "shape:" not in result.stdout  # the Polars shape line is hidden
 
 
@@ -180,14 +184,16 @@ def test_choices_match_their_source():
 def test_no_arguments_shows_the_help():
     result = run()
     assert result.exit_code == 2
-    assert "download" in result.output and "trains" in result.output
+    assert "download" in result.output
+    assert "trains" in result.output
 
 
 def test_missing_folder_or_files_give_an_error_message(raw_dir):
     for f in (raw_dir / "trains").iterdir():
         f.unlink()
     result = run("trains", "--all", "--raw-dir", raw_dir)  # trains/ is empty, nothing staged
-    assert result.exit_code == 2 and "no *_istdaten.csv files" in result.output
+    assert result.exit_code == 2
+    assert "no *_istdaten.csv files" in result.output
     assert result.stderr.startswith("Error: no *_istdaten.csv files")  # on stderr, not stdout
     assert result.stdout == ""
 
@@ -246,8 +252,10 @@ def test_download_all_runs_trains_then_weather_and_reports_both(fake_pipeline):
     assert result.exit_code == 0, result.output
     assert [name for name, _, _ in fake_pipeline.calls] == ["fetch_trains", "fetch_weather"]
     assert result.output.splitlines() == [
-        "trains: 0 downloaded, 0 cleaned, 0 already there, 2 not available "
-        "(2026-11-23, 2026-11-24)",
+        (
+            "trains: 0 downloaded, 0 cleaned, 0 already there, 2 not available "
+            "(2026-11-23, 2026-11-24)"
+        ),
         "weather: 0 downloaded, 0 cleaned, 0 already there, 0 not available",
     ]
 
@@ -257,7 +265,8 @@ def test_no_join_skips_the_join(raw_dir, tmp_path, command):
     out = tmp_path / "processed"
     result = run(*command, "--raw-dir", raw_dir, "--out-dir", out, "--no-join")
     assert result.exit_code == 0, result.output
-    assert not (out / "joined").exists() and "joined:" not in result.output
+    assert not (out / "joined").exists()
+    assert "joined:" not in result.output
 
 
 def test_cleaning_trains_without_weather_skips_the_join_with_a_warning(raw_dir, tmp_path, caplog):
@@ -266,7 +275,8 @@ def test_cleaning_trains_without_weather_skips_the_join_with_a_warning(raw_dir, 
     assert result.exit_code == 0, result.output  # the cleaning itself succeeded
     assert not (out / "joined").exists()
     [message] = warning_messages(caplog)
-    assert message.startswith("join skipped: ") and "weather" in message
+    assert message.startswith("join skipped: ")
+    assert "weather" in message
 
 
 @pytest.mark.parametrize(
@@ -306,7 +316,8 @@ def test_unexpected_error_in_the_automatic_join_stops_the_command(
 
     monkeypatch.setattr(joined, "join_all", broken)
     result = run("download", "trains", "--to", "2025-07-14")
-    assert result.exit_code != 0 and isinstance(result.exception, FileNotFoundError)
+    assert result.exit_code != 0
+    assert isinstance(result.exception, FileNotFoundError)
 
 
 def test_download_prints_the_summary_and_logs_the_written_files(fake_pipeline, tmp_path, caplog):
@@ -314,8 +325,10 @@ def test_download_prints_the_summary_and_logs_the_written_files(fake_pipeline, t
     fake_pipeline.reports["fetch_trains"] = pipeline.Report(written=[cleaned])
     result = run("-v", "download", "trains", "--from", "2026-11-24", "--to", "2026-11-24")
     assert result.exit_code == 0, result.output
-    assert f"wrote {cleaned}" in debug_messages(caplog) and "wrote" not in result.stdout
-    assert "share_delayed" in result.output and "trains_sample.parquet" in result.output
+    assert f"wrote {cleaned}" in debug_messages(caplog)
+    assert "wrote" not in result.stdout
+    assert "share_delayed" in result.output
+    assert "trains_sample.parquet" in result.output
     assert "trains: 0 downloaded, 1 cleaned" in result.output
 
 
@@ -354,7 +367,8 @@ def test_mistyped_station_stops_before_any_download(fake_pipeline, monkeypatch, 
     raw = tmp_path / "raw"
     args = ["download", dataset, "--station", "smaa", "--to", "2026-11-24", "--raw-dir", raw]
     result = run(*args)
-    assert result.exit_code == 2 and "MeteoSwiss has no station 'smaa'" in result.output
+    assert result.exit_code == 2
+    assert "MeteoSwiss has no station 'smaa'" in result.output
     assert fake_pipeline.calls == []  # not even the trains: checked first
     monkeypatch.setattr(cli, "station_files", lambda station: {})  # station fixed
     assert run(*args).exit_code == 0  # nothing left locked
@@ -374,7 +388,8 @@ def test_lock_that_cannot_be_created_gives_an_error(fake_pipeline, tmp_path):
     raw = tmp_path / "raw"
     raw.write_text("a file, not a folder")  # the lock file can't be created inside it
     result = run("download", "trains", "--to", "2026-11-01", "--raw-dir", raw)
-    assert result.exit_code == 2 and f"can't lock {raw}" in result.output
+    assert result.exit_code == 2
+    assert f"can't lock {raw}" in result.output
     assert fake_pipeline.calls == []
 
 
@@ -382,6 +397,8 @@ def test_second_run_on_the_same_folder_stops(fake_pipeline, tmp_path):
     raw = tmp_path / "raw"
     with exclusive_lock(raw / cli.LOCK_FILE):  # a first run is still going
         result = run("download", "trains", "--to", "2026-11-01", "--raw-dir", raw)
-        assert result.exit_code == 2 and "already working" in result.output
+        assert result.exit_code == 2
+        assert "already working" in result.output
         result = run("trains", "--all", "--raw-dir", raw)  # cleaning is locked too
-        assert result.exit_code == 2 and "already working" in result.output
+        assert result.exit_code == 2
+        assert "already working" in result.output

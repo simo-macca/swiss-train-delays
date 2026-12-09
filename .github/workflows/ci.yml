@@ -19,6 +19,10 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The notebooks group (jupyter) is only for local exploration. Set for the whole job: every
+    # `uv run` syncs again, and a flag on `uv sync` alone would be undone by the next step
+    env:
+      UV_NO_GROUP: notebooks
     steps:
       - uses: actions/checkout@v7.0.1
 

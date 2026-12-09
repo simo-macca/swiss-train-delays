@@ -36,7 +36,7 @@ def test_daily_files_from_page_and_ckan():
     assert download.daily_files_from_page(html) == {date(2026, 11, 24): DAILY_URL}
 
     # as the real portal answers: name per language (seen 2026-12-01), plain identifier
-    per_language = {lang: "2026-11-24_IstDaten.csv" for lang in ("de", "en", "fr", "it")}
+    per_language = dict.fromkeys(("de", "en", "fr", "it"), "2026-11-24_IstDaten.csv")
     resources = [
         {"name": per_language, "identifier": "2026-11-24_IstDaten.csv", "url": DAILY_URL},
         {"name": "2026-11-25_IstDaten.csv", "url": DAILY_URL.replace("11-24", "11-25")},
@@ -194,7 +194,8 @@ def test_relative_links_on_the_page_are_found():
 def test_download_day_writes_the_raw_file_of_the_day(server, tmp_path):
     server.files[DAILY_URL] = b"a;b\n"
     path = download.download_day(DAILY_URL, tmp_path, date(2026, 11, 24))
-    assert path == tmp_path / "2026-11-24_istdaten.csv" and path.read_bytes() == b"a;b\n"
+    assert path == tmp_path / "2026-11-24_istdaten.csv"
+    assert path.read_bytes() == b"a;b\n"
 
 
 def test_station_files_lists_the_assets_of_the_station(server):
@@ -276,7 +277,8 @@ def test_deleted_file_is_downloaded_again_although_its_etag_is_kept(server, tmp_
     server.files[url], server.etags[url] = b"v1", '"abc"'
     download.download_if_changed(url, out)
     out.unlink()  # the CSV is gone, its .etag stays
-    assert download.download_if_changed(url, out) is True and out.read_bytes() == b"v1"
+    assert download.download_if_changed(url, out) is True
+    assert out.read_bytes() == b"v1"
     assert "If-None-Match" not in server.requests[-1].headers  # a 304 would leave no file
 
 

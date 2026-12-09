@@ -14,7 +14,7 @@ import io
 import logging
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Buffer, Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -156,7 +156,7 @@ def download_file(url: str, out_path: Path, headers: dict[str, str] | None = Non
 class RangeReader(io.RawIOBase):
     """A remote file read with HTTP range requests; seekable, so zipfile can open it."""
 
-    def __init__(self, url: str, size: int):
+    def __init__(self, url: str, size: int) -> None:
         self.url, self.size, self.pos = url, size, 0
 
     @classmethod
@@ -185,8 +185,9 @@ class RangeReader(io.RawIOBase):
         self.pos = base + offset
         return self.pos
 
-    def readinto(self, buffer) -> int:
-        end = min(self.pos + len(buffer), self.size) - 1
+    def readinto(self, buffer: Buffer) -> int:
+        view = memoryview(buffer).cast("B")  # any contiguous writable buffer, as single bytes
+        end = min(self.pos + len(view), self.size) - 1
         if end < self.pos:
             return 0
 
@@ -198,8 +199,8 @@ class RangeReader(io.RawIOBase):
                 )
 
         data = fetch_bytes(self.url, {"Range": f"bytes={self.pos}-{end}"}, check=check).content
-        if not 0 < len(data) <= len(buffer):
+        if not 0 < len(data) <= len(view):
             raise DownloadError(f"{self.url}: range request returned {len(data)} bytes")
-        buffer[: len(data)] = data
+        view[: len(data)] = data
         self.pos += len(data)
         return len(data)
