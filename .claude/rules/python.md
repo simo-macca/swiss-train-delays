@@ -24,3 +24,4 @@ paths:
 - Coverage (`uv run pytest --cov`) must stay at 90% or more, lines and branches together; a new code path gets a test in the same change.
 - A test checks the outcome, not just that something ran: a bad-argument test names the expected message (compare Typer's own messages through `test_cli.plain_text`: on GitHub Actions Typer colours its output), a log test the exact message, a "falls back" test that the fallback's data really arrives.
 - Tests are deterministic: threads are coordinated with events or barriers, never with `sleep`; a case list is a `pytest.mark.parametrize` with an `id` per case.
+- pytest runs strict (`[tool.pytest.ini_options]`): `--strict-markers`, `--strict-config`, `xfail_strict`, and `filterwarnings = ["error"]`, so every warning fails the test that raised it. Fix the cause; only a warning from a library that can't be fixed here gets a targeted `"ignore:<message>:<Category>"` entry after `"error"`, with a comment saying why.

@@ -54,6 +54,13 @@ typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# -ra: a summary line for every test that did not pass; strict markers and config: a misspelt
+# marker or option is an error instead of being ignored
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true  # a test marked xfail that passes counts as a failure
+# Every warning fails the test, so a deprecation is fixed when it appears; for a warning that
+# can't be fixed here, add a targeted "ignore:<message>:<Category>" line after "error"
+filterwarnings = ["error"]
 
 [tool.mutmut]
 # Mutation testing, run by hand now and then (uv run mutmut run): small deliberate bugs in src/;

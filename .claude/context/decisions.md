@@ -2,6 +2,12 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-09: common Python practice applied (user)
+
+[Why](../../personal/NOTES.md#2026-12-09-common-python-practice-applied).
+
+- pytest strict in `[tool.pytest.ini_options]`: `addopts = ["-ra", "--strict-markers", "--strict-config"]`, `xfail_strict = true`, `filterwarnings = ["error"]` (the suite already passed with `-W error`).
+
 ## 2026-12-09: personal folder, out of git (user)
 
 [Why](../../personal/NOTES.md#2026-12-09-personal-files-out-of-git-history-rewritten).
