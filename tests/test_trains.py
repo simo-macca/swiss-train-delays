@@ -242,8 +242,7 @@ def test_march_clock_change_hour_gets_no_label(tmp_path):
 
 
 def test_forecast_time_without_seconds_fails_the_day(tmp_path):
-    # The cookbook allows times without seconds; none in the full history
-    # (personal/NOTES.md, 2026-12-08).
+    # The cookbook allows times without seconds; none has appeared so far.
     # Today such a day stops with a clear error and writes nothing; this test records that.
     day = sample_variant(
         tmp_path,

@@ -7,17 +7,18 @@ the weather parameters of data/processed/weather (English names with units, e.g.
 runs it after every download or cleaning that wrote files, or on its own: `swiss-train-delays
 join` (see `swiss_train_delays.cli`).
 
-How a row finds its weather (why: personal/NOTES.md):
+How a row finds its weather, and why:
 
 1. Its hour: the scheduled arrival, or the scheduled departure at the first stop of a journey
-   (no arrival there), truncated to the hour (UTC). A weather row covers interval_start <= t <
-   interval_end and the intervals are whole hours, so that is an equality join on
-   `weather_hour = interval_start`. Rows without any scheduled time (clock-change hours) get no
-   hour and no weather.
+   (no arrival there), truncated to the hour (UTC). Scheduled, not actual: a prediction made in
+   advance knows only the scheduled time, so the actual time would leak the answer. A weather
+   row covers interval_start <= t < interval_end and the intervals are whole hours, so that is
+   an equality join on `weather_hour = interval_start`. Rows without any scheduled time
+   (clock-change hours) get no hour and no weather.
 2. Its station: a StationRule adds `weather_station`. Today every row gets one station
-   (SingleStation, option A). A regional summary of several stations (option B) or the nearest
-   station of each stop (option C) are other rules, together with the weather they need; the
-   join itself doesn't change.
+   (SingleStation, option A: the simplest start). A regional summary of several stations
+   (option B) or the nearest station of each stop (option C) are other rules, together with the
+   weather they need; the join itself doesn't change.
 3. A left join on (`weather_station`, `weather_hour`): every train row stays, exactly once
    (at most one weather row per station and hour is enforced). `has_weather` says whether the
    row got weather values (at least one parameter; an hour the station recorded as all empty
@@ -48,7 +49,7 @@ OUT_DIR = PROCESSED_DIR / "joined"
 TRAINS_DIR = trains.OUT_DIR
 WEATHER_DIR = weather.OUT_DIR
 SUMMARY_CHECKS = ("without_time", "weather_missing")  # days worth a look (summary)
-DEFAULT_STATION = "SMA"  # Zürich / Fluntern, the only station so far (personal/NOTES.md, Q5)
+DEFAULT_STATION = "SMA"  # Zürich / Fluntern for the whole region; more stations: not yet measured
 KEY_COLUMNS = ("weather_station", "weather_hour")
 PARAMETER_COLUMNS = tuple(name for name, _ in weather.PARAMETERS.values())  # added by the join
 # Cleaned weather files: <station>_h_<period>.parquet, e.g. sma_h_recent.parquet
