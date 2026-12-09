@@ -1,6 +1,7 @@
 # Checks on every push and pull request: lint, formatting, type check, Markdown style, tests
 # and test coverage (at least 90%).
-# Same commands as locally (see README "Checks"); the tests use tiny fixtures, no data.
+# Same commands as locally (docs/guides/development.md, "Checks"); the tests use tiny
+# fixtures, no data.
 name: CI
 
 on:

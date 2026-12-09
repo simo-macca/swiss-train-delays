@@ -5,8 +5,8 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - Architecture and folder map: `.claude/context/overview.md`
 - Decisions and why, open questions, answers to my questions: `personal/NOTES.md` (newest first, with an index)
 - Technical details of each decision, linked to its NOTES entry: `.claude/context/decisions.md`; a new decision gets both
-- Data sources, APIs and one description per type of file: `docs/README.md` (no references to the project code there)
-- Project status table: `README.md`; next steps, order and reasons: `personal/ROADMAP.md`
+- Documentation index: `docs/README.md`. Guides to this project (usage, development): `docs/guides/`. Reference on data sources, APIs and one description per type of file: `docs/data/`, `docs/api/`, `docs/files/` (no references to the project code there). A change to a command, an option or the data layers updates `docs/guides/usage.md`; a change to hooks, checks or tests `docs/guides/development.md`
+- Project front page with the status table (short: what, status, quick start, data, licence; details go to the guides): `README.md`; next steps, order and reasons: `personal/ROADMAP.md`
 - My personal files (notes, roadmap, the Python practice guide `personal/python-practices/`): `personal/`, git-ignored, never committed (`NOTES.md` and `ROADMAP.md` were removed from the whole git history on 2026-12-09)
 - Python conventions of this project: `.claude/rules/python.md` (all Python code) and `.claude/rules/python-tests.md` (tests only); common Python practice (idioms, uv workflow, quality gates) and keeping my guide `personal/python-practices/` current: `.claude/rules/python-practice.md`
 

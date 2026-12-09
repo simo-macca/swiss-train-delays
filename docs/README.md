@@ -1,23 +1,42 @@
 # Documentation
 
-Reference notes on the data sources, their APIs and the structure of their files. The data and API notes are written from the official documentation (read 2026-11-25); places marked "tried" were checked against the real services. The file type descriptions in `files/` come from inspecting real files.
+Two kinds of pages: guides to this project, and reference notes on the data it uses.
 
-## Data sources
+## Guides
 
-- [data/istdaten.md](data/istdaten.md): the train data (IstDaten v2 from opentransportdata.swiss): columns, status values, stop IDs, times, gaps, licence.
-- [data/meteoswiss-weather.md](data/meteoswiss-weather.md): MeteoSwiss automatic weather stations: files, update times, UTC time stamps, parameters, station SMA, licence.
+How to run and work on this project.
 
-## APIs
+| Page | What it covers |
+| --- | --- |
+| [Usage](guides/usage.md) | installation, every command and option, the data layers on disk, the optional API key |
+| [Development](guides/development.md) | git hooks, checks, tests and coverage, mutation testing, project layout |
 
-- [api/opentransportdata-downloads.md](api/opentransportdata-downloads.md): downloading IstDaten files directly, via the CKAN API (key) or from the monthly archive.
-- [api/meteoswiss-stac.md](api/meteoswiss-stac.md): finding and downloading weather files via the STAC API (no key).
-- [api/gtfs-realtime.md](api/gtfs-realtime.md): planned timetable (GTFS static) and live delays (GTFS-RT, key).
+## Reference
 
-## File types
+What the data sources offer, independent of this project's code. The data source and API pages are written from the official documentation (read 2026-11-25) and were checked against the real services where they say "tried"; the file type pages come from inspecting real files.
 
-The structure and logic of each type of file, its columns and the things to watch out for.
+### Data sources
 
-- [files/istdaten-daily-csv.md](files/istdaten-daily-csv.md): a daily IstDaten CSV.
-- [files/meteoswiss-smn-hourly-csv.md](files/meteoswiss-smn-hourly-csv.md): an hourly MeteoSwiss station CSV.
+| Page | What it covers |
+| --- | --- |
+| [IstDaten (train data)](data/istdaten.md) | the actual train times of opentransportdata.swiss: columns, status values, stop IDs, times, known gaps, licence |
+| [MeteoSwiss weather](data/meteoswiss-weather.md) | the automatic weather stations: files, update times, UTC time stamps, parameters, station SMA, licence |
 
-Add a description only for a new type of file, not for every download.
+### APIs
+
+| Page | What it covers |
+| --- | --- |
+| [opentransportdata.swiss downloads](api/opentransportdata-downloads.md) | downloading the daily train files directly, through the CKAN API (key) or from the monthly archive |
+| [MeteoSwiss STAC API](api/meteoswiss-stac.md) | finding and downloading weather files (no key) |
+| [GTFS and GTFS-Realtime](api/gtfs-realtime.md) | the planned timetable and live delays (key) |
+
+### File types
+
+The structure of each type of file as found in real files: columns, values and what to watch out for.
+
+| Page | What it covers |
+| --- | --- |
+| [IstDaten daily CSV](files/istdaten-daily-csv.md) | one day of train data |
+| [MeteoSwiss hourly station CSV](files/meteoswiss-smn-hourly-csv.md) | the hourly values of one weather station |
+
+A new page here is added only for a new type of file, not for every download.

@@ -20,7 +20,7 @@ join:     swiss-train-delays join
 entry:    console script in pyproject.toml, or python -m swiss_train_delays (__main__.py -> cli.py)
 ```
 
-The README has the same flow as a Mermaid diagram, with the download sources.
+The usage guide (`docs/guides/usage.md`) has the same flow as a Mermaid diagram, with the download sources; the README a simpler one.
 
 ## Modules
 
@@ -42,7 +42,7 @@ Details are in each module's docstring; this table says where to look.
 
 - `src/swiss_train_delays/`: the package, see Modules above.
 - `tests/`: pytest tests, one file per module; `tests/fixtures/` holds tiny hand-made CSV samples (guide: `tests/fixtures/README.md`); `tests/samples.py` the sample paths, days and small helpers; `tests/fakes.py` the fake train source and the data folders of a test; `tests/conftest.py` runs each test in a temporary folder, blocks the network and provides the fixtures `server` (fake HTTP), `train_source` and `dirs`.
-- `docs/`: what was found online and in the files, no references to the project code: data sources (`docs/data/`), their download APIs (`docs/api/`), one generic description per type of file (`docs/files/`). Index: `docs/README.md`.
+- `docs/`: index `docs/README.md`. Guides to this project: `docs/guides/usage.md` (commands, options, data layers, API key), `docs/guides/development.md` (hooks, checks, tests, mutation testing, layout). Reference, what was found online and in the files, no references to the project code: data sources (`docs/data/`), their download APIs (`docs/api/`), one generic description per type of file (`docs/files/`).
 - `data/raw/<dataset>/`, `data/staged/trains/`, `data/processed/<dataset>/` (`trains`, `weather`), `data/processed/joined/`: git-ignored data; the CLI command name is the subfolder name (`join` writes `joined/`).
 - `notebooks/`: the user's local exploration notebooks, git-ignored (not part of the project).
 - `.github/workflows/ci.yml`: GitHub Actions CI (lock check, ruff, format check, pyright, markdownlint, pytest with at least 90% coverage) on every push and pull request.
@@ -50,5 +50,5 @@ Details are in each module's docstring; this table says where to look.
 - `.pre-commit-config.yaml`: git hooks (file checks, ruff, markdownlint, a guard against `data/` and `personal/`; pytest on push). `.markdownlint-cli2.yaml`: Markdown lint rules.
 - `personal/`: the user's own files, git-ignored and never committed (`NOTES.md` and `ROADMAP.md` were removed from the whole history): `personal/NOTES.md`, the user's decisions and why (newest first, with an index), open questions, answers to the user's questions. `personal/python-practices/`: a guide to common Python practice, measured against this project.
 - `.claude/context/decisions.md`: technical details of each decision, linked to its `personal/NOTES.md` entry.
-- `README.md`: quick start, data flow, usage, development, status, licence. `LICENSE`: MIT.
+- `README.md`: the front page, kept short: what the project is, status, how it works, quick start, data and their licences, development in brief, licence; links to the guides for details. `LICENSE`: MIT.
 - `personal/ROADMAP.md`: the planned steps with order, reasons and status.
