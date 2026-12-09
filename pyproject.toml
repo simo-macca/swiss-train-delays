@@ -61,6 +61,9 @@ venvPath = "."
 venv = ".venv"
 pythonVersion = "3.14"
 typeCheckingMode = "standard"
+# One check from strict mode: a generic type needs its arguments (dict[str, Any], not dict).
+# Full strict mode mostly reports library values of unknown type, so it stays off.
+reportMissingTypeArgument = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

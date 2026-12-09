@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -46,7 +47,7 @@ class FakePipeline:
     """Stands in for pipeline.fetch_trains / fetch_weather: records each call as
     (name, args, options) and returns the Report stored under the name (default: empty)."""
 
-    calls: list[tuple[str, tuple, dict]] = field(default_factory=list)
+    calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = field(default_factory=list)
     reports: dict[str, pipeline.Report] = field(default_factory=dict)
 
     def function(self, name: str) -> Callable[..., pipeline.Report]:

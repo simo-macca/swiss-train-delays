@@ -257,7 +257,7 @@ def _download_days(
 
     queue = iter(todo)
     pool = ThreadPoolExecutor(max_workers=workers)
-    running: dict[Future, date] = {}
+    running: dict[Future[Path | None], date] = {}
     try:
         for day in itertools.islice(queue, workers):
             running[pool.submit(fetch, day)] = day

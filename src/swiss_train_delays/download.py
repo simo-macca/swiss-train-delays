@@ -21,6 +21,7 @@ import re
 import zipfile
 from datetime import date
 from pathlib import Path
+from typing import Any
 from urllib.parse import urljoin
 
 import httpx
@@ -87,14 +88,14 @@ def daily_files_from_page(html: str) -> dict[date, str]:
     return files
 
 
-def _plain_text(value: str | dict | None) -> str:
+def _plain_text(value: str | dict[str, Any] | None) -> str:
     """A CKAN text field: a plain string, or one string per language ({"de": ..., "en": ...})."""
     if isinstance(value, dict):
         return value.get("en") or next((v for v in value.values() if v), "")
     return value or ""
 
 
-def daily_files_from_ckan(package: dict) -> dict[date, str]:
+def daily_files_from_ckan(package: dict[str, Any]) -> dict[date, str]:
     """Map day -> download URL from the CKAN `package_show` response.
 
     The file name is in `name` (one string per language on this portal) or `identifier`.

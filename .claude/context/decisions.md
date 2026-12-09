@@ -7,6 +7,9 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 [Why](../../personal/NOTES.md#2026-12-09-common-python-practice-applied).
 
 - Ruff `select` adds `SIM`, `C4`, `PIE`, `FURB`, `RUF`, `PTH`, `PT`, `DTZ`, `ISC`, `A`, `LOG`, `G`; not selected after measuring: `TC`, `ARG`, `FBT`, `TRY`, `EM`, `PL`, `S`, `N`. Findings fixed by hand: 51 `assert a and b` split (PT018), `common.exclusive_lock` uses `Path.open`, `download --to` default uses `datetime.now().astimezone().date()` (same local date as `date.today()`, now explicit), a `pytest.raises` with `match=`, small test simplifications.
+- Constant column lists and categories are tuples: `trains.KEY_COLUMNS`, `LABEL_COLUMNS`, `FLAG_COLUMNS`, `OUTPUT_COLUMNS`, `OPTIONAL_COLUMNS`, `BOOL_COLUMNS`, `TIME_COLUMNS`, `SBAHN_CATEGORIES`, `joined.KEY_COLUMNS`, `PARAMETER_COLUMNS`, `weather.EXPECTED_HEADER` (compared as `tuple(raw.columns)`). Not annotated `Final`: it would have to go on every constant to be consistent, and tuples already cannot be changed.
+- pyright `reportMissingTypeArgument = "error"` on top of standard mode; fixed: `download._plain_text`, `download.daily_files_from_ckan` (`dict[str, Any]`), `pipeline._download_days` (`Future[Path | None]`), `test_cli.FakePipeline.calls`.
+- `common.logger` right after the imports, as in every other module (it sat between two constants).
 - pytest strict in `[tool.pytest.ini_options]`: `addopts = ["-ra"]`, `strict = true` (pytest 9: strict config, markers, xfail, parametrize ids), `filterwarnings = ["error"]` (the suite already passed with `-W error`).
 
 ## 2026-12-09: personal folder, out of git (user)

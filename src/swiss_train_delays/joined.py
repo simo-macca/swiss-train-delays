@@ -49,8 +49,8 @@ TRAINS_DIR = trains.OUT_DIR
 WEATHER_DIR = weather.OUT_DIR
 SUMMARY_CHECKS = ("without_time", "weather_missing")  # days worth a look (summary)
 DEFAULT_STATION = "SMA"  # Zürich / Fluntern, the only station so far (personal/NOTES.md, Q5)
-KEY_COLUMNS = ["weather_station", "weather_hour"]
-PARAMETER_COLUMNS = [name for name, _ in weather.PARAMETERS.values()]  # added by the join
+KEY_COLUMNS = ("weather_station", "weather_hour")
+PARAMETER_COLUMNS = tuple(name for name, _ in weather.PARAMETERS.values())  # added by the join
 # Cleaned weather files: <station>_h_<period>.parquet, e.g. sma_h_recent.parquet
 WEATHER_FILE = re.compile(r"^[a-z0-9]+_h_.+\.parquet$", re.IGNORECASE)
 

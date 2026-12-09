@@ -11,10 +11,10 @@ from typing import Protocol
 
 import polars as pl
 
-RAW_DIR = Path("data/raw")  # downloaded source files, one subfolder per dataset
-STAGED_DIR = Path("data/staged")  # compact copies of the raw files (trains only), per dataset
 logger = logging.getLogger(__name__)
 
+RAW_DIR = Path("data/raw")  # downloaded source files, one subfolder per dataset
+STAGED_DIR = Path("data/staged")  # compact copies of the raw files (trains only), per dataset
 PROCESSED_DIR = Path("data/processed")  # Parquet output, one subfolder per dataset
 FULL_TABLE_ROWS = 20  # a longer summary table shows only the rows to check (print_table)
 

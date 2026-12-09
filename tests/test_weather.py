@@ -1,4 +1,5 @@
 import shutil
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import polars as pl
@@ -57,7 +58,7 @@ def test_empty_fields_become_null():
         ),
     ],
 )
-def test_unexpected_header_fails(tmp_path, header: list[str], message: str):
+def test_unexpected_header_fails(tmp_path, header: Sequence[str], message: str):
     bad = tmp_path / "ogd-smn_sma_h_recent.csv"
     bad.write_text(";".join(header) + "\n")
     with pytest.raises(ValueError, match=message):

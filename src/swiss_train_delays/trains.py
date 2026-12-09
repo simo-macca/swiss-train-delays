@@ -69,26 +69,26 @@ COLUMNS: dict[str, str] = {
     "SLOID": "sloid",
 }
 
-KEY_COLUMNS = ["operating_day", "journey_id", "stop_id"]
-LABEL_COLUMNS = ["arr_delay_min", "is_delayed"]
-FLAG_COLUMNS = ["has_clock_change_time", "is_implausible_delay"]  # why a label is missing
+KEY_COLUMNS = ("operating_day", "journey_id", "stop_id")
+LABEL_COLUMNS = ("arr_delay_min", "is_delayed")
+FLAG_COLUMNS = ("has_clock_change_time", "is_implausible_delay")  # why a label is missing
 SUMMARY_CHECKS = ("clock_change_rows", "implausible_delays")  # days worth a look (summary)
 # Output: key columns, then the COLUMNS order, then the label, then the flags
-OUTPUT_COLUMNS = [
+OUTPUT_COLUMNS = (
     *KEY_COLUMNS,
     *(c for c in COLUMNS.values() if c not in KEY_COLUMNS),
     *LABEL_COLUMNS,
     *FLAG_COLUMNS,
-]
+)
 
 # Columns missing in older files: SLOID only exists from 2025-10-13 on (21 instead of 22 columns
 # from 2025-07-13, the first v2 day, to 2025-10-12).
-OPTIONAL_COLUMNS = ["SLOID"]
+OPTIONAL_COLUMNS = ("SLOID",)
 
-BOOL_COLUMNS = ["ZUSATZFAHRT_TF", "FAELLT_AUS_TF", "DURCHFAHRT_TF"]
+BOOL_COLUMNS = ("ZUSATZFAHRT_TF", "FAELLT_AUS_TF", "DURCHFAHRT_TF")
 SCHEDULED_FORMAT = "%d.%m.%Y %H:%M"  # minute precision
 ACTUAL_FORMAT = "%d.%m.%Y %H:%M:%S"  # second precision
-TIME_COLUMNS = ["ANKUNFTSZEIT", "AN_PROGNOSE", "ABFAHRTSZEIT", "AB_PROGNOSE"]
+TIME_COLUMNS = ("ANKUNFTSZEIT", "AN_PROGNOSE", "ABFAHRTSZEIT", "AB_PROGNOSE")
 LOCAL_TIME_ZONE = "Europe/Zurich"  # assumed: the source doesn't document a time zone
 
 DELAY_THRESHOLD_MIN = 3  # a stop counts as delayed at >= 3 min late
@@ -126,7 +126,7 @@ ZURICH_STATIONS: dict[int, str] = {
 }
 
 # Service categories counted as S-Bahn: day S-Bahn and the night S-Bahn of weekend nights
-SBAHN_CATEGORIES = ["S", "SN"]
+SBAHN_CATEGORIES = ("S", "SN")
 
 SWISS_MIN, SWISS_MAX = 8_500_000, 8_599_999  # Swiss stop codes start with country code 85
 
