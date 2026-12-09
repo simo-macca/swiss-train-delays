@@ -2,6 +2,15 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-09: short README, guides in docs/guides (user)
+
+[Why](../../personal/NOTES.md#2026-12-09-short-readme-guides-in-docsguides).
+
+- `README.md` is the front page only: title, CI badge, one-line description, status table, a simple Mermaid flow, three steps, quick start with a command table, data sources with licence and attribution, development in brief, licence. Its details moved, unchanged in substance, to `docs/guides/usage.md` (installation, data layers with the full Mermaid diagram, download and clean options, clean, join, output and logging, API key) and `docs/guides/development.md` (hooks, checks, tests and coverage, mutation testing, layout).
+- `docs/` now has two parts (user's choice): guides about this project (`docs/guides/`) and reference without project-code references (`docs/reference/`: `data/`, `api/`, `file-formats/`). Index `docs/README.md` as tables. The CI workflow comment points to the development guide. The layout in the development guide leaves out `personal/` (not part of the public project; only the commit guard mentions it). The README command table uses `uv run`, as every example does.
+- Reference pages refreshed for reading: each reference page starts with an "At a glance" table built from its own content, and the official source links moved to a "Sources" section at the end. Outdated parts fixed: the Python example in `docs/reference/api/opentransportdata-downloads.md` read the file name from `name` (a per-language object) and now uses `identifier`; `docs/reference/api/gtfs-realtime.md` notes that the 2026 timetable year ends on 12.12.2026.
+- The reference folders are grouped under `docs/reference/` so the two parts show in the folder tree, and `files/` is renamed `file-formats/` (user's choice). The markdownlint config stays at the root as `.markdownlint-cli2.yaml`, where the CLI, the hook and editor extensions find it (user asked whether to hide it; moving it into `pyproject.toml` with `--configPointer` works but breaks editor support).
+
 ## 2026-12-09: common Python practice applied (user)
 
 [Why](../../personal/NOTES.md#2026-12-09-common-python-practice-applied).
@@ -280,8 +289,8 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 
 [Why](../../personal/NOTES.md#2026-11-26-where-documentation-lives).
 
-- `docs/`: only facts found online and in the files, no references to the project code; `docs/files/` describes each type of file generically.
-- `.gitignore` anchors `/data/` and `/notebooks/` to the repo root, so `docs/data/` is tracked.
+- `docs/`: only facts found online and in the files, no references to the project code; `docs/reference/file-formats/` (originally `docs/files/`) describes each type of file generically.
+- `.gitignore` anchors `/data/` and `/notebooks/` to the repo root, so `docs/reference/data/` is tracked.
 
 ## 2026-11-25: pre-commit (user)
 

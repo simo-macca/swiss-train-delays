@@ -5,8 +5,8 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - Architecture and folder map: `.claude/context/overview.md`
 - Decisions and why, open questions, answers to my questions: `personal/NOTES.md` (newest first, with an index)
 - Technical details of each decision, linked to its NOTES entry: `.claude/context/decisions.md`; a new decision gets both
-- Data sources, APIs and one description per type of file: `docs/README.md` (no references to the project code there)
-- Project status table: `README.md`; next steps, order and reasons: `personal/ROADMAP.md`
+- Documentation index: `docs/README.md`. Guides to this project (usage, development): `docs/guides/`. Reference on data sources, APIs and one description per type of file: `docs/reference/` (`data/`, `api/`, `file-formats/`) (no references to the project code there). A change to a command, an option or the data layers updates `docs/guides/usage.md`; a change to hooks, checks or tests `docs/guides/development.md`
+- Project front page with the status table (short: what, status, quick start, data, licence; details go to the guides): `README.md`; next steps, order and reasons: `personal/ROADMAP.md`
 - My personal files (notes, roadmap, the Python practice guide `personal/python-practices/`): `personal/`, git-ignored, never committed (`NOTES.md` and `ROADMAP.md` were removed from the whole git history on 2026-12-09)
 - Python conventions of this project: `.claude/rules/python.md` (all Python code) and `.claude/rules/python-tests.md` (tests only); common Python practice (idioms, uv workflow, quality gates) and keeping my guide `personal/python-practices/` current: `.claude/rules/python-practice.md`
 
@@ -34,7 +34,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 - Data questions (region filter, time zones, ID formats) are the user's decisions: record them in `personal/NOTES.md` and ask, don't guess.
 - Raw files go to `data/raw/<dataset>/`, the compact train copies to `data/staged/trains/`, output to `data/processed/<dataset>/` (`trains`, `weather`), the join to `data/processed/joined/`. Rebuild the output from `data/staged/` rather than downloading again. Analysis and the model read only `data/processed/joined/`; the other layers stay (inputs of the join).
 - Tests run inside their own temporary folder (`tests/conftest.py`), so relative default paths never touch the real `data/`.
-- A new type of data file (not every new download) gets a generic description in `docs/files/`.
+- A new type of data file (not every new download) gets a generic description in `docs/reference/file-formats/`.
 - Markdown: one paragraph or list item per line; break a line only where the structure needs it, never because of a length limit.
 
 Pre-commit hooks (`.pre-commit-config.yaml`): on commit, file hygiene, `ruff check` (no auto-fix), `ruff format`, `markdownlint-cli2` (Markdown style, rules in `.markdownlint-cli2.yaml`, fixes what it can with `--fix`) and a guard that rejects files under `data/` and `personal/`; on push, `pytest`. If `ruff format`, markdownlint or a hygiene hook changes files, the commit stops: re-add the files and commit again.

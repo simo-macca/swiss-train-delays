@@ -2,14 +2,13 @@
 
 How to get the daily train files ([../data/istdaten.md](../data/istdaten.md)) without clicking.
 
-Sources (read and tried 2026-11-25):
+## At a glance
 
-- Ways to access the data: <https://opentransportdata.swiss/en/cookbook/>
-- API keys: <https://opentransportdata.swiss/en/cookbook/development-miscellaneous-cookbook/howto-access-apis/>
-- CKAN API: <https://opentransportdata.swiss/en/cookbook/development-miscellaneous-cookbook/verwendung-des-ckan-api/>
-- Limits: <https://opentransportdata.swiss/en/limits-and-costs/>
-- Archive: <https://archive.opentransportdata.swiss/actual_data_archive.htm>
-- Service status: <https://status.opentransportdata.swiss/>
+| Way | Key | Covers | Best for |
+| --- | --- | --- | --- |
+| [Direct file download](#1-direct-file-download-no-key) | no | the days listed on the dataset page (about the last 50) | a few recent days, with the file URL taken from the page |
+| [CKAN API](#2-ckan-api-needs-a-key) | yes | the same days, as JSON | finding the daily file URLs without parsing a web page |
+| [Monthly archive](#3-monthly-archive-no-key) | no | every archived month since July 2025 (v2); the current month only once it is archived | older days; one day can be read out of a ZIP with range requests |
 
 There are three ways, from simplest to most robust.
 
@@ -87,8 +86,11 @@ def daily_file_urls() -> dict[str, str]:
     req = urllib.request.Request(CKAN, headers={**HEADERS, "Authorization": f"Bearer {key}"})
     with urllib.request.urlopen(req) as resp:
         resources = json.load(resp)["result"]["resources"]
+    # `name` is an object with one string per language; `identifier` is the plain file name
     return {
-        r["name"][:10]: r["url"] for r in resources if r["name"].lower().endswith("_istdaten.csv")
+        r["identifier"][:10]: r["url"]
+        for r in resources
+        if (r.get("identifier") or "").lower().endswith("_istdaten.csv")
     }
 
 
@@ -101,3 +103,14 @@ def download(url: str, out_path: Path) -> Path:
 ```
 
 The publication time of the daily file is not documented.
+
+## Sources
+
+Official pages, read and tried 2026-11-25:
+
+- Ways to access the data: <https://opentransportdata.swiss/en/cookbook/>
+- API keys: <https://opentransportdata.swiss/en/cookbook/development-miscellaneous-cookbook/howto-access-apis/>
+- CKAN API: <https://opentransportdata.swiss/en/cookbook/development-miscellaneous-cookbook/verwendung-des-ckan-api/>
+- Limits: <https://opentransportdata.swiss/en/limits-and-costs/>
+- Archive: <https://archive.opentransportdata.swiss/actual_data_archive.htm>
+- Service status: <https://status.opentransportdata.swiss/>

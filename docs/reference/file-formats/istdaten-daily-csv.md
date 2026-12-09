@@ -2,6 +2,17 @@
 
 The structure and logic of one daily IstDaten v2 file (`<YYYY-MM-DD>_istdaten.csv`), as found when inspecting real files: six consecutive days, 20 to 25 November 2026 (Friday to Wednesday). Dataset background (what the columns mean, status values, licence): [../data/istdaten.md](../data/istdaten.md). Numbers are ranges over these six days and only give the order of magnitude.
 
+## At a glance
+
+| | |
+| --- | --- |
+| Encoding, separator | UTF-8, `;`, no quoting, LF line endings |
+| Columns | 22 (21 before 2025-10-13, without `SLOID`), all text |
+| Rows | one stop of one journey; ~1.7 million (Sunday) to ~2.6 million (weekday) |
+| Size | ~430 MB (Sunday) to ~690 MB (weekday) |
+| Times | `DD.MM.YYYY HH:MM[:SS]`, no time zone (fits Swiss local time) |
+| Read it | lazily, all columns as text, then convert |
+
 ## Format
 
 - UTF-8, `;`-separated, no quoting, LF line endings, one header line, 22 columns. The header was identical on all six days. Older files have only 21 columns: the `SLOID` column is missing from 2025-07-13 (the first v2 day in the monthly archive) to 2025-10-12 and present from 2025-10-13 on (checked on the first line of every archived day of October 2025 and the first and last day of each other month up to October 2026).

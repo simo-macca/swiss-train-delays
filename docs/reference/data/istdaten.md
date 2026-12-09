@@ -2,14 +2,19 @@
 
 The scheduled and actual (or last forecast) times of every stop of every public transport journey in Switzerland, one CSV per operating day.
 
-Sources (read 2026-11-25):
+## At a glance
 
-- Dataset page: <https://data.opentransportdata.swiss/dataset/ist-daten-v2>
-- Cookbook (column reference, mostly in German): <https://opentransportdata.swiss/en/cookbook/actual-data/>
-- Archive of older months: <https://archive.opentransportdata.swiss/actual_data_archive.htm>
-- Terms of use: <https://opentransportdata.swiss/en/terms-of-use/>
+| | |
+| --- | --- |
+| Publisher | "Echtzeitdaten – CUS" (Geschäftsstelle SKI), on opentransportdata.swiss |
+| Content | scheduled and actual (or last forecast) times of every stop of every public transport journey in Switzerland with real-time data, plus foreign stops (journeys without real-time data are missing) |
+| Granularity | one CSV per operating day, one row per stop of a journey |
+| Format version | v2, since 13 July 2025 |
+| Where | the dataset page (about the last 50 days) and monthly ZIP archives |
+| Access | no registration for the files |
+| Licence | opentransportdata.swiss terms of use; cite opentransportdata.swiss as the source |
 
-How to download it: [../api/opentransportdata-downloads.md](../api/opentransportdata-downloads.md). Structure of a daily file as found in practice: [../files/istdaten-daily-csv.md](../files/istdaten-daily-csv.md).
+How to download it: [../api/opentransportdata-downloads.md](../api/opentransportdata-downloads.md). Structure of a daily file as found in practice: [../file-formats/istdaten-daily-csv.md](../file-formats/istdaten-daily-csv.md).
 
 ## The dataset
 
@@ -80,3 +85,12 @@ The cookbook warns that the analyses must be read knowing that the file contains
 ## Licence and attribution
 
 The opentransportdata.swiss terms of use (no named licence like CC BY). File data needs no registration. Publications and analyses must cite **opentransportdata.swiss** as the source of the raw data, and processed data must be published under the user's own name. No warranty.
+
+## Sources
+
+Official pages, read 2026-11-25:
+
+- Dataset page: <https://data.opentransportdata.swiss/dataset/ist-daten-v2>
+- Cookbook (column reference, mostly in German): <https://opentransportdata.swiss/en/cookbook/actual-data/>
+- Archive of older months: <https://archive.opentransportdata.swiss/actual_data_archive.htm>
+- Terms of use: <https://opentransportdata.swiss/en/terms-of-use/>

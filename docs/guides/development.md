@@ -1,0 +1,89 @@
+# Development
+
+How the project is checked, tested and laid out. Installation is in [usage.md](usage.md#installation).
+
+## Contents
+
+- [Git hooks](#git-hooks)
+- [Checks](#checks)
+- [Tests and coverage](#tests-and-coverage)
+- [Mutation testing](#mutation-testing)
+- [Project layout](#project-layout)
+
+## Git hooks
+
+Install them once per clone:
+
+```bash
+uv run pre-commit install
+```
+
+| When | What runs |
+| --- | --- |
+| every commit | ruff (lint and format), a Markdown style check (markdownlint, which also fixes what it can), some file checks, and a guard that refuses files under `data/` and `personal/` |
+| every push | the tests |
+| GitHub, every push and pull request | the same checks plus the type check (pyright) and the tests with coverage (`.github/workflows/ci.yml`) |
+
+When a hook changes a file, the commit stops: review the change, add the file again and commit. In CI a fix markdownlint would make fails the run instead of being committed.
+
+## Checks
+
+The same checks as CI, by hand:
+
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pre-commit run markdownlint-cli2 --all-files && uv run pytest --cov
+```
+
+Or every hook at once: `uv run pre-commit run --all-files`. The settings of each tool are in `pyproject.toml` (`[tool.ruff]`, `[tool.pyright]`, `[tool.pytest.ini_options]`, `[tool.coverage]`); markdownlint's are in `.markdownlint-cli2.yaml`.
+
+- **Ruff** lints with a selected set of rule families, listed with a comment each in `pyproject.toml`.
+- **pyright** checks the types of `src/` and `tests/` in standard mode, and also wants the type arguments of every generic (`dict[str, Any]`, never a bare `dict`).
+- **pytest** runs strict: a misspelt marker or option is an error, and every warning fails the test that raised it.
+
+## Tests and coverage
+
+```bash
+uv run pytest --cov
+```
+
+- The tests use tiny hand-made files in `tests/fixtures/` (what each covers: [`tests/fixtures/README.md`](../../tests/fixtures/README.md)), never real data, and never the network: every real request fails, and HTTP is tested against a fake server.
+- `--cov` lists, per module, the lines and branches no test reaches, and fails below 90%. A plain `uv run pytest` skips the measurement.
+- For a browsable report: `uv run pytest --cov --cov-report=html`, then open `htmlcov/index.html`.
+
+## Mutation testing
+
+Mutation testing checks how good the tests are, not only how much they run: it makes small deliberate bugs in `src/` (e.g. `<` instead of `<=`) and runs the tests against each one. A bug no test notices ("survived") points at a weak test or a missing corner case.
+
+```bash
+uv run mutmut run
+```
+
+```bash
+uv run mutmut results
+```
+
+- **When:** it runs the tests thousands of times, so it is run by hand now and then (before merging a big change, after writing many tests), not in CI or the hooks.
+- **Settings:** `[tool.mutmut]` in `pyproject.toml`; its working folder `mutants/` is git-ignored.
+- **Timeouts:** a "timeout" counts as caught, because the bug made a test hang. mutmut's default way of starting its workers (fork) breaks Polars and makes every test that uses it time out, so the project uses `process_isolation = "forkserver"`; if many mutants of one module time out at once, check that first.
+- **Harmless survivors:** `uv run mutmut browse` shows each surviving bug next to the code. Not every survivor needs a test: some change nothing that matters (e.g. an HTTP header name in another case, which HTTP ignores). On a Mac, mutants that only change the case of a file name survive, because the disk ignores case. The judgements of the last full run are in [`.claude/context/decisions.md`](../../.claude/context/decisions.md) (2026-12-08, test audit).
+
+## Project layout
+
+```text
+src/swiss_train_delays/
+  cli.py          the swiss-train-delays command
+  pipeline.py     download, then clean
+  download.py     the sources: archive, dataset page, MeteoSwiss
+  http_client.py  shared HTTP client, retries, safe file writes
+  trains.py       stage and clean train days
+  weather.py      clean hourly weather files
+  joined.py       train rows + weather of their hour
+  common.py       shared helpers: folders, writing Parquet, run lock
+  settings.py     API key from the shell or .env
+tests/            pytest tests with tiny hand-made fixtures
+docs/             guides/ (this file, usage) and reference/ (data sources, APIs, file formats)
+data/             raw/, staged/, processed/ (git-ignored)
+notebooks/        local exploration notebooks (git-ignored)
+```
+
+Each module's docstring explains what it does and why.

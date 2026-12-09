@@ -3,18 +3,19 @@
 - **GTFS static** is the planned timetable: every scheduled journey, including the ones missing from IstDaten because they had no real-time data.
 - **GTFS-RT** is the live feed of delays for the next three hours.
 
-Sources (read 2026-11-25):
+## At a glance
 
-- GTFS-RT cookbook: <https://opentransportdata.swiss/en/cookbook/realtime-prediction-cookbook/gtfs-rt/>
-- GTFS-RT dataset: <https://data.opentransportdata.swiss/en/dataset/gtfsrt>
-- GTFS static cookbook: <https://opentransportdata.swiss/en/cookbook/timetable-cookbook/gtfs/>
-- GTFS 2026 dataset: <https://data.opentransportdata.swiss/dataset/timetable-2026-gtfs2020>
-- Matching real-time to the timetable: <https://opentransportdata.swiss/en/cookbook/realtime-prediction-cookbook/matching/>
-- Standard: <https://gtfs.org/documentation/realtime/reference/>
+| | GTFS static | GTFS-RT |
+| --- | --- | --- |
+| What | the planned timetable | live trip updates (delays) for the next three hours |
+| Format | ZIP of CSV text files | Protocol Buffers |
+| Key | no | yes (API "GTFS RT") |
+| Updated | twice a week | every 30 seconds at most |
+| Useful for | counting journeys missing from IstDaten, train numbers, stop details | the delays of journeys running now |
 
 ## GTFS static (planned timetable)
 
-- One ZIP of CSV text files per publication, covering a timetable year (mid-December to mid-December; the 2026 timetable runs 14.12.2025 to 12.12.2026).
+- One ZIP of CSV text files per publication, covering a timetable year (mid-December to mid-December; the 2026 timetable runs 14.12.2025 to 12.12.2026, so from 13.12.2026 the next year's timetable applies: look up its dataset on the portal).
 - Published twice a week (Monday and Thursday, 09:00-10:00), no updates on public holidays. `trip_id` and `service_id` can change between publications.
 - Download (no key), same pattern as IstDaten: `https://data.opentransportdata.swiss/dataset/3d2c18f9-9ef1-463f-a249-5c67604efd74/resource/<resource-uuid>/download/gtfs_fp2026_<YYYYMMDD>.zip`. Timetables of 2025 and older are in <https://archive.opentransportdata.swiss/>.
 - Files: `agency.txt`, `calendar.txt`, `calendar_dates.txt`, `feed_info.txt`, `routes.txt`, `stop_times.txt`, `stops.txt`, `transfers.txt`, `trips.txt`, `frequencies.txt` (no `shapes.txt`).
@@ -47,3 +48,14 @@ The cookbook says there is no universal cross-system ID; the intended key is the
 
 - GTFS static: unzip and read the `.txt` files as ordinary CSV (header line, comma-separated).
 - GTFS-RT: the Protocol Buffers format needs a parser, e.g. the Python package `gtfs-realtime-bindings` on PyPI. Poll at most every 30 seconds and within the rate limit.
+
+## Sources
+
+Official pages, read 2026-11-25:
+
+- GTFS-RT cookbook: <https://opentransportdata.swiss/en/cookbook/realtime-prediction-cookbook/gtfs-rt/>
+- GTFS-RT dataset: <https://data.opentransportdata.swiss/en/dataset/gtfsrt>
+- GTFS static cookbook: <https://opentransportdata.swiss/en/cookbook/timetable-cookbook/gtfs/>
+- GTFS 2026 dataset: <https://data.opentransportdata.swiss/dataset/timetable-2026-gtfs2020>
+- Matching real-time to the timetable: <https://opentransportdata.swiss/en/cookbook/realtime-prediction-cookbook/matching/>
+- Standard: <https://gtfs.org/documentation/realtime/reference/>

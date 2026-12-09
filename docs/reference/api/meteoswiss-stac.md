@@ -2,13 +2,15 @@
 
 How to find and download the MeteoSwiss files ([../data/meteoswiss-weather.md](../data/meteoswiss-weather.md)) by code.
 
-Sources (read and tried 2026-11-25):
+## At a glance
 
-- MeteoSwiss download docs: <https://opendatadocs.meteoswiss.ch/general/download>
-- STAC API docs: <https://www.geo.admin.ch/en/rest-interface-stac-api>
-- API landing page: <https://data.geo.admin.ch/api/stac/v1/> (OpenAPI spec: <https://data.geo.admin.ch/api/stac/static/spec/v1/openapi.yaml>)
-- Browser UI: <https://data.geo.admin.ch/browser/index.html#/collections/ch.meteoschweiz.ogd-smn>
-- Example notebook by MeteoSwiss: <https://github.com/MeteoSwiss/opendata>
+| | |
+| --- | --- |
+| What | a standard JSON API for catalogues of files (STAC) |
+| Dataset | collection `ch.meteoschweiz.ogd-smn`; one item per station (e.g. `sma`), one asset per file |
+| Key | none, no registration |
+| Limits | no number documented; excessive frequency or volume is forbidden |
+| Efficient re-downloads | `ETag` / `If-None-Match`: an unchanged file answers `304` with no body |
 
 ## How it works
 
@@ -90,3 +92,13 @@ Past years are in `ogd-smn_sma_h_historical_<decade>.csv` (e.g. `_2020-2029`).
 ## Licence
 
 CC BY 4.0, attribution "Source: MeteoSwiss".
+
+## Sources
+
+Official pages, read and tried 2026-11-25:
+
+- MeteoSwiss download docs: <https://opendatadocs.meteoswiss.ch/general/download>
+- STAC API docs: <https://www.geo.admin.ch/en/rest-interface-stac-api>
+- API landing page: <https://data.geo.admin.ch/api/stac/v1/> (OpenAPI spec: <https://data.geo.admin.ch/api/stac/static/spec/v1/openapi.yaml>)
+- Browser UI: <https://data.geo.admin.ch/browser/index.html#/collections/ch.meteoschweiz.ogd-smn>
+- Example notebook by MeteoSwiss: <https://github.com/MeteoSwiss/opendata>
