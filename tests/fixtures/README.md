@@ -1,6 +1,6 @@
 # Test fixtures
 
-Tiny hand-made files in the format of the real ones (see `docs/files/`). They never come from a real download: every row was written for a test. A CSV can't hold comments, so what each part covers is listed here; change a fixture only together with this list and the tests that use it.
+Tiny hand-made files in the format of the real ones (see `docs/reference/file-formats/`). They never come from a real download: every row was written for a test. A CSV can't hold comments, so what each part covers is listed here; change a fixture only together with this list and the tests that use it.
 
 ## trains_sample.csv
 

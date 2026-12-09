@@ -19,16 +19,16 @@ What the data sources offer, independent of this project's code. The data source
 
 | Page | What it covers |
 | --- | --- |
-| [IstDaten (train data)](data/istdaten.md) | the actual train times of opentransportdata.swiss: columns, status values, stop IDs, times, known gaps, licence |
-| [MeteoSwiss weather](data/meteoswiss-weather.md) | the automatic weather stations: files, update times, UTC time stamps, parameters, station SMA, licence |
+| [IstDaten (train data)](reference/data/istdaten.md) | the actual train times of opentransportdata.swiss: columns, status values, stop IDs, times, known gaps, licence |
+| [MeteoSwiss weather](reference/data/meteoswiss-weather.md) | the automatic weather stations: files, update times, UTC time stamps, parameters, station SMA, licence |
 
 ### APIs
 
 | Page | What it covers |
 | --- | --- |
-| [opentransportdata.swiss downloads](api/opentransportdata-downloads.md) | downloading the daily train files directly, through the CKAN API (key) or from the monthly archive |
-| [MeteoSwiss STAC API](api/meteoswiss-stac.md) | finding and downloading weather files (no key) |
-| [GTFS and GTFS-Realtime](api/gtfs-realtime.md) | the planned timetable and live delays (key) |
+| [opentransportdata.swiss downloads](reference/api/opentransportdata-downloads.md) | downloading the daily train files directly, through the CKAN API (key) or from the monthly archive |
+| [MeteoSwiss STAC API](reference/api/meteoswiss-stac.md) | finding and downloading weather files (no key) |
+| [GTFS and GTFS-Realtime](reference/api/gtfs-realtime.md) | the planned timetable and live delays (key) |
 
 ### File types
 
@@ -36,7 +36,7 @@ The structure of each type of file as found in real files: columns, values and w
 
 | Page | What it covers |
 | --- | --- |
-| [IstDaten daily CSV](files/istdaten-daily-csv.md) | one day of train data |
-| [MeteoSwiss hourly station CSV](files/meteoswiss-smn-hourly-csv.md) | the hourly values of one weather station |
+| [IstDaten daily CSV](reference/file-formats/istdaten-daily-csv.md) | one day of train data |
+| [MeteoSwiss hourly station CSV](reference/file-formats/meteoswiss-smn-hourly-csv.md) | the hourly values of one weather station |
 
 A new page here is added only for a new type of file, not for every download.

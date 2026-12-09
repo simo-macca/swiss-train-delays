@@ -14,7 +14,7 @@ A personal portfolio project in Python 3.14 with Polars, managed with uv.
 | Data pipeline: download, clean (region, time zone and label rules) and join trains and weather | done |
 | Explore the data, define the prediction problem | next |
 | Model | not started |
-| Planned timetable ([GTFS](docs/api/gtfs-realtime.md)), presentation (GitHub Pages) | later |
+| Planned timetable ([GTFS](docs/reference/api/gtfs-realtime.md)), presentation (GitHub Pages) | later |
 
 The pipeline covers every Zurich S-Bahn train since 13.07.2025 (the first day of the current data format) and the hourly weather since 2020, up to the last run.
 

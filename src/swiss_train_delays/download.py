@@ -1,6 +1,6 @@
 """Download the raw files: daily IstDaten CSVs and hourly MeteoSwiss station CSVs.
 
-Sources (details in docs/api/):
+Sources (details in docs/reference/api/):
 
 - Trains, archived days (first choice): the monthly ZIP archive. The server accepts HTTP range
   requests, so a single day is read straight out of the ZIP (~50 MB) instead of downloading the

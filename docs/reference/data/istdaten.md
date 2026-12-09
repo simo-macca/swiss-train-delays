@@ -14,7 +14,7 @@ The scheduled and actual (or last forecast) times of every stop of every public 
 | Access | no registration for the files |
 | Licence | opentransportdata.swiss terms of use; cite opentransportdata.swiss as the source |
 
-How to download it: [../api/opentransportdata-downloads.md](../api/opentransportdata-downloads.md). Structure of a daily file as found in practice: [../files/istdaten-daily-csv.md](../files/istdaten-daily-csv.md).
+How to download it: [../api/opentransportdata-downloads.md](../api/opentransportdata-downloads.md). Structure of a daily file as found in practice: [../file-formats/istdaten-daily-csv.md](../file-formats/istdaten-daily-csv.md).
 
 ## The dataset
 

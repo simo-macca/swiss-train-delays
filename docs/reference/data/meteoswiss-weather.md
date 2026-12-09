@@ -14,7 +14,7 @@ Measurements from about 160 automatic weather stations (the STAC collection says
 | Access | open data, no key ([STAC API](../api/meteoswiss-stac.md)) |
 | Licence | CC BY 4.0, "Source: MeteoSwiss" |
 
-How to download it: [../api/meteoswiss-stac.md](../api/meteoswiss-stac.md). Structure of an hourly station file as found in practice: [../files/meteoswiss-smn-hourly-csv.md](../files/meteoswiss-smn-hourly-csv.md).
+How to download it: [../api/meteoswiss-stac.md](../api/meteoswiss-stac.md). Structure of an hourly station file as found in practice: [../file-formats/meteoswiss-smn-hourly-csv.md](../file-formats/meteoswiss-smn-hourly-csv.md).
 
 ## Files
 
@@ -64,7 +64,7 @@ The letter before the last character of a code gives the granularity: `s` or `z`
 | `sre000h0` | sunshine duration, hourly total | min |
 | `ure200h0` | relative humidity 2 m above ground, hourly mean | % |
 
-Every column of an hourly station file is explained in [../files/meteoswiss-smn-hourly-csv.md](../files/meteoswiss-smn-hourly-csv.md).
+Every column of an hourly station file is explained in [../file-formats/meteoswiss-smn-hourly-csv.md](../file-formats/meteoswiss-smn-hourly-csv.md).
 
 ## Station SMA
 
