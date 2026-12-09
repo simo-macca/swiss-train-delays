@@ -10,6 +10,8 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 - Constant column lists and categories are tuples: `trains.KEY_COLUMNS`, `LABEL_COLUMNS`, `FLAG_COLUMNS`, `OUTPUT_COLUMNS`, `OPTIONAL_COLUMNS`, `BOOL_COLUMNS`, `TIME_COLUMNS`, `SBAHN_CATEGORIES`, `joined.KEY_COLUMNS`, `PARAMETER_COLUMNS`, `weather.EXPECTED_HEADER` (compared as `tuple(raw.columns)`). Not annotated `Final`: it would have to go on every constant to be consistent, and tuples already cannot be changed.
 - pyright `reportMissingTypeArgument = "error"` on top of standard mode; fixed: `download._plain_text`, `download.daily_files_from_ckan` (`dict[str, Any]`), `pipeline._download_days` (`Future[Path | None]`), `test_cli.FakePipeline.calls`.
 - `common.logger` right after the imports, as in every other module (it sat between two constants).
+- `pyproject.toml`: `readme = "README.md"`, `license = "MIT"`, `license-files = ["LICENSE"]` (user's choice: MIT), `[project.urls] Repository`. `LICENSE` with the MIT text, copyright 2026 Simone Maccario.
+- jupyter moved from `dev` to a `notebooks` dependency group, `[tool.uv] default-groups = ["dev", "notebooks"]`; CI sets `UV_NO_GROUP: notebooks` for the whole job (a `--no-group` flag on `uv sync` alone is undone by the next `uv run`, which syncs the default groups again). Relocked from the previous `uv.lock`, so no version changed.
 - pytest strict in `[tool.pytest.ini_options]`: `addopts = ["-ra"]`, `strict = true` (pytest 9: strict config, markers, xfail, parametrize ids), `filterwarnings = ["error"]` (the suite already passed with `-W error`).
 
 ## 2026-12-09: personal folder, out of git (user)

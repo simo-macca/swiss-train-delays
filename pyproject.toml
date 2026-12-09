@@ -2,6 +2,9 @@
 name = "swiss-train-delays"
 version = "0.1.0"
 description = "Predicting train delays in the Zurich S-Bahn area from Swiss open data"
+readme = "README.md"
+license = "MIT"  # SPDX expression (PEP 639); the text is in LICENSE
+license-files = ["LICENSE"]
 authors = [
     { name = "Simone Maccario", email = "simone.maccario04@gmail.com" }
 ]
@@ -16,6 +19,9 @@ dependencies = [
     "typer>=0.29.3",
 ]
 
+[project.urls]
+Repository = "https://github.com/simo-macca/swiss-train-delays"
+
 [project.scripts]
 # `uv run swiss-train-delays ...`; `python -m swiss_train_delays ...` works the same (__main__.py)
 swiss-train-delays = "swiss_train_delays.cli:main"
@@ -26,7 +32,6 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "jupyter>=1.1.1",
     "mutmut>=3.10.0",
     "pre-commit>=4.7.0",
     "pyright>=1.1.414",
@@ -34,6 +39,13 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
+notebooks = [
+    "jupyter>=1.1.1",
+]
+
+[tool.uv]
+# `uv sync` and `uv run` install both groups; CI skips the notebooks (UV_NO_GROUP=notebooks)
+default-groups = ["dev", "notebooks"]
 
 [tool.ruff]
 line-length = 100

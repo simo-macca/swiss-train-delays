@@ -12,7 +12,8 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 
 ## Commands
 
-- `uv sync`: install dependencies and the `swiss-train-delays` command (`[project.scripts]` in `pyproject.toml`; `python -m swiss_train_delays` works the same)
+- `uv sync`: install dependencies (runtime, the `dev` group and the `notebooks` group with jupyter: `[tool.uv] default-groups`) and the `swiss-train-delays` command (`[project.scripts]` in `pyproject.toml`; `python -m swiss_train_delays` works the same)
+- `uv add <pkg>` / `uv add --dev <pkg>` / `uv add --group notebooks <pkg>`: a new dependency (runtime, dev tool, notebook-only); never `pip install` or `uv pip install`. `uv lock --upgrade` only as a change of its own
 - `uv run pre-commit install`: once per clone, installs the git hooks
 - `uv run pytest`: tests (always allowed); `uv run pytest --cov`: the same with test coverage, which fails below 90% (`[tool.coverage]` in `pyproject.toml`; CI runs this form)
 - `uv run mutmut run`: mutation testing (long, many processes): only when I ask for it; results with `uv run mutmut results`
@@ -38,4 +39,4 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 
 Pre-commit hooks (`.pre-commit-config.yaml`): on commit, file hygiene, `ruff check` (no auto-fix), `ruff format`, `markdownlint-cli2` (Markdown style, rules in `.markdownlint-cli2.yaml`, fixes what it can with `--fix`) and a guard that rejects files under `data/` and `personal/`; on push, `pytest`. If `ruff format`, markdownlint or a hygiene hook changes files, the commit stops: re-add the files and commit again.
 
-CI (`.github/workflows/ci.yml`): on every push and pull request, `uv sync --locked`, `ruff check`, `ruff format --check`, `pyright`, markdownlint and `pytest --cov` (at least 90% coverage). No deploy yet.
+CI (`.github/workflows/ci.yml`): on every push and pull request, `uv sync --locked` (without the `notebooks` group: `UV_NO_GROUP=notebooks` for the whole job), `ruff check`, `ruff format --check`, `pyright`, markdownlint and `pytest --cov` (at least 90% coverage). No deploy yet.
