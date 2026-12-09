@@ -30,7 +30,7 @@ What the data sources offer, independent of this project's code. The data source
 | [MeteoSwiss STAC API](reference/api/meteoswiss-stac.md) | finding and downloading weather files (no key) |
 | [GTFS and GTFS-Realtime](reference/api/gtfs-realtime.md) | the planned timetable and live delays (key) |
 
-### File types
+### File formats
 
 The structure of each type of file as found in real files: columns, values and what to watch out for.
 

@@ -81,7 +81,7 @@ src/swiss_train_delays/
   common.py       shared helpers: folders, writing Parquet, run lock
   settings.py     API key from the shell or .env
 tests/            pytest tests with tiny hand-made fixtures
-docs/             guides (this file, usage) and reference: data sources, APIs, file types
+docs/             guides/ (this file, usage) and reference/ (data sources, APIs, file formats)
 data/             raw/, staged/, processed/ (git-ignored)
 notebooks/        local exploration notebooks (git-ignored)
 ```

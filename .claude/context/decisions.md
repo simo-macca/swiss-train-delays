@@ -289,7 +289,7 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 
 [Why](../../personal/NOTES.md#2026-11-26-where-documentation-lives).
 
-- `docs/`: only facts found online and in the files, no references to the project code; `docs/reference/file-formats/` (first `docs/files/`) describes each type of file generically.
+- `docs/`: only facts found online and in the files, no references to the project code; `docs/reference/file-formats/` (originally `docs/files/`) describes each type of file generically.
 - `.gitignore` anchors `/data/` and `/notebooks/` to the repo root, so `docs/reference/data/` is tracked.
 
 ## 2026-11-25: pre-commit (user)
