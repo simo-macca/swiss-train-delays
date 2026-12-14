@@ -2,6 +2,14 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-14: Altair for the notebook charts
+
+[Why](../../personal/NOTES.md#2026-12-14-altair-for-the-notebook-charts).
+
+- `uv add --group notebooks altair vl-convert-python`: altair 6.4.0 (pulls in narwhals 2.31.0) and vl-convert-python 1.9.0.post1 in `[dependency-groups] notebooks`; `uv.lock` gained only these three, nothing else changed. CI leaves the group out (`UV_NO_GROUP=notebooks`).
+- vl-convert-python is what `Chart.save(... .png)` uses to render an image without a browser.
+- Named in `CLAUDE.md` (`uv sync`) and `docs/guides/usage.md`.
+
 ## 2026-12-14: analysis rules for the exploration: Zurich hours, flags, group size, weather buckets (user)
 
 [Why](../../personal/NOTES.md#2026-12-14-analysis-rules-for-the-exploration-zurich-hours-flags-group-size-weather-buckets).

@@ -13,7 +13,7 @@ Personal portfolio project: predict train delays in the Zurich S-Bahn area from 
 
 ## Commands
 
-- `uv sync`: install dependencies (runtime, the `dev` group and the `notebooks` group with jupyter: `[tool.uv] default-groups`) and the `swiss-train-delays` command (`[project.scripts]` in `pyproject.toml`; `python -m swiss_train_delays` works the same)
+- `uv sync`: install dependencies (runtime, the `dev` group and the `notebooks` group with jupyter and Altair for charts: `[tool.uv] default-groups`) and the `swiss-train-delays` command (`[project.scripts]` in `pyproject.toml`; `python -m swiss_train_delays` works the same)
 - `uv add <pkg>` / `uv add --dev <pkg>` / `uv add --group notebooks <pkg>`: a new dependency (runtime, dev tool, notebook-only); never `pip install` or `uv pip install`; then check the `uv.lock` diff for unrelated upgrades (details: `.claude/rules/python-practice.md`). `uv lock --upgrade` only as a change of its own
 - `uv run pre-commit install`: once per clone, installs the git hooks
 - `uv run poe check` (every CI check, read-only: ruff check, ruff format --check, pyright, markdownlint without fixes via the manual-stage hook `markdownlint-check`, pytest --cov; always allowed), `uv run poe mutation` (pytest, then mutmut run and mutmut results; only when I ask for mutation testing), `uv run poe fix` (ruff format and markdownlint fixes; only at the end before pushing): tasks of poethepoet in `[tool.poe.tasks]` of `pyproject.toml`; each sequence stops at the first failing step (`fix` runs both and also fails when markdownlint changed a file). `uv run poe` lists them

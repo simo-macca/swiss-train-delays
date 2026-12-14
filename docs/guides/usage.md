@@ -26,7 +26,7 @@ Requires [uv](https://docs.astral.sh/uv/), which also installs Python 3.14 if ne
 uv sync
 ```
 
-This installs the dependencies, the development tools, jupyter for the notebooks and the `swiss-train-delays` command. To leave jupyter out, set `UV_NO_GROUP=notebooks` in the environment: a `--no-group` flag on `uv sync` alone is undone by the next `uv run`, which installs the default groups again.
+This installs the dependencies, the development tools, jupyter and Altair (charts) for the notebooks and the `swiss-train-delays` command. To leave them out, set `UV_NO_GROUP=notebooks` in the environment: a `--no-group` flag on `uv sync` alone is undone by the next `uv run`, which installs the default groups again.
 
 ## Where the data goes
 
