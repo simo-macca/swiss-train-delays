@@ -2,6 +2,13 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-15: disruption day from 10% cancelled rows (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-disruption-day-from-10-cancelled-rows).
+
+- Disruption day: `is_cancelled.mean() >= 0.10` over all rows of an `operating_day`; `DISRUPTION_DAY_CANCEL_SHARE = 0.10` in notebook 03 (local). On data to 2026-12-13: 15 days, 13 of them Saturday or Sunday.
+- Sets the cut-off left open in the disruption flag of the analysis rules below; the rule is otherwise unchanged (extra journeys or a disruption day).
+
 ## 2026-12-14: Altair for the notebook charts
 
 [Why](../../personal/NOTES.md#2026-12-14-altair-for-the-notebook-charts).
@@ -18,7 +25,7 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 - Hour of day: `arr_scheduled` (labelled rows; for all rows `coalesce(arr_scheduled, dep_scheduled)`, as the join does) converted with `.dt.convert_time_zone("Europe/Zurich")`, then `.dt.hour()`; stored times stay UTC.
 - Weekday: `operating_day.dt.weekday()`.
 - Per-line views group by `line` (not `line_id`, 8 to 308 ids per numbered line, 483 for "S") and leave out `line` in `{"S", "SN"}`; totals keep them.
-- Disruption flag (analysis only): rows with `is_extra_journey`, and days with a high cancelled share (2026-05-02/03, 05-31, 10-17/18 at 15-18.5% against a median of 1.4%; the exact cut-off is set when the flag is built); numbers shown with and without.
+- Disruption flag (analysis only): rows with `is_extra_journey`, and days with a high cancelled share (2026-05-02/03, 05-31, 10-17/18 at 15-18.5% against a median of 1.4%; the exact cut-off is set when the flag is built: 10%, [set on 2026-12-15](#2026-12-15-disruption-day-from-10-cancelled-rows-user)); numbers shown with and without.
 - Stations whose share of `arr_status == "REAL"` among stopped arrivals (`arr_scheduled.is_not_null() & ~is_cancelled & ~is_pass_through`) is under 50% are flagged in per-station views (on 2026-12-14: Rüti GL, Nidfurn-Haslen, Räterschen).
 - Trusted group: at least 1,000 labelled rows and 30 distinct `operating_day`s; smaller groups shown, marked small; the later baseline falls back line × hour, then line, then overall.
 - Rain (`precipitation_sum_mm` per hour): none `== 0`, light `(0, 2)`, heavy `>= 2`; check bins `== 0`, `(0, 0.5)`, `[0.5, 2)`, `[2, 5)`, `>= 5`; the model gets the raw value.
