@@ -2,6 +2,15 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-14: project agent explore-data for data questions (user)
+
+[Why](../../personal/NOTES.md#2026-12-14-project-agent-explore-data-for-data-questions).
+
+- `.claude/agents/explore-data.md`: a project agent (tools Read, Grep, Glob, Bash), read-only over `data/processed/joined/*.parquet` only, with Polars lazy scans (`pl.scan_parquet`, aggregate before `.collect()`) or DuckDB, both already dependencies; never runs `download`, clean or `join`, never uses the network, scripts in a `mktemp -d` folder.
+- Column meanings from the module docstrings and `docs/reference/`, label rules from this log and the notes; a data choice not settled here (threshold, filter, time zone of "hour of day", weather buckets) is shown under each option and listed as an open question.
+- Report: answer, table with group sizes, the exact query, the data's date range, caveats, open questions; findings for `personal/NOTES.md` are proposed, never written by the agent.
+- Listed in `CLAUDE.md` and the overview's folder map. A project agent, not a global one: it needs this project's data layers and rules.
+
 ## 2026-12-14: every personal skill run on the project (user)
 
 [Why](../../personal/NOTES.md#2026-12-14-every-personal-skill-run-on-the-project).
