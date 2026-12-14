@@ -2,6 +2,16 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-15: weather in depth: delays about twice as frequent in rain hours
+
+[Why](../../personal/NOTES.md#2026-12-15-weather-in-depth-delays-about-twice-as-frequent-in-rain-hours).
+
+- Method of `notebooks/04_weather_in_depth.ipynb` (local), chosen by Claude on the user's request to decide alone: labelled rows with weather, aggregated to (operating day, `weather_hour`, line, stop) counts; main sample without disruption rows (`is_extra_journey` or a day with `is_cancelled.mean() >= 0.10`).
+- Strata: band of the Zurich hour (0-5, 5-7, 7-9, 9-16, 16-19, 19-24) × day type (Mon-Fri, Sat, Sun) × year-month of `operating_day` (`dt.truncate("1mo")`); a stratum counts with at least 2 weather hours on both sides (1 for the lag checks, the finest variant, and per line or station). Effect: delayed share of the level minus that of the reference in the same stratum, averaged with the level's rows as weights; ratio at the same weights.
+- Intervals: 95% from resampling whole operating days (200 for the main tables and per line, 100 or 50 for the checks, 40 per station), seeds 0..n-1 over the days sorted by date (`unique()` alone has no fixed order, which made runs differ); outputs identical across two runs.
+- Rain lags: a full hourly UTC grid over the joined layer's weather hours (hours without trains are missing there, so they stay null); the 3-hour rolling sum is rounded to 0.01 mm, because a rolling float sum can leave about 1e-17 after rain leaves the window.
+- Light rain 2.12× (1.92-2.30), heavy 2.75× (2.32-3.17); per day line 1.83-2.61 (night lines 0.66-2.20 on 66-103 wet hours, no reading), per station 1.65-2.79. Q5 stays open: it needs stop coordinates and more stations' rain.
+
 ## 2026-12-15: disruption day from 10% cancelled rows (user)
 
 [Why](../../personal/NOTES.md#2026-12-15-disruption-day-from-10-cancelled-rows).
