@@ -2,6 +2,21 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-14: analysis rules for the exploration: Zurich hours, flags, group size, weather buckets (user)
+
+[Why](../../personal/NOTES.md#2026-12-14-analysis-rules-for-the-exploration-zurich-hours-flags-group-size-weather-buckets).
+
+- Rules for exploration tables and notebooks (step 5) over `data/processed/joined/`; the stored data and the label rules are unchanged.
+- Hour of day: `arr_scheduled` (labelled rows; for all rows `coalesce(arr_scheduled, dep_scheduled)`, as the join does) converted with `.dt.convert_time_zone("Europe/Zurich")`, then `.dt.hour()`; stored times stay UTC.
+- Weekday: `operating_day.dt.weekday()`.
+- Per-line views group by `line` (not `line_id`, 8 to 308 ids per numbered line, 483 for "S") and leave out `line` in `{"S", "SN"}`; totals keep them.
+- Disruption flag (analysis only): rows with `is_extra_journey`, and days with a high cancelled share (2026-05-02/03, 05-31, 10-17/18 at 15-18.5% against a median of 1.4%; the exact cut-off is set when the flag is built); numbers shown with and without.
+- Stations whose share of `arr_status == "REAL"` among stopped arrivals (`arr_scheduled.is_not_null() & ~is_cancelled & ~is_pass_through`) is under 50% are flagged in per-station views (on 2026-12-14: Rüti GL, Nidfurn-Haslen, Räterschen).
+- Trusted group: at least 1,000 labelled rows and 30 distinct `operating_day`s; smaller groups shown, marked small; the later baseline falls back line × hour, then line, then overall.
+- Rain (`precipitation_sum_mm` per hour): none `== 0`, light `(0, 2)`, heavy `>= 2`; check bins `== 0`, `(0, 0.5)`, `[0.5, 2)`, `[2, 5)`, `>= 5`; the model gets the raw value.
+- Temperature (`air_temp_2m_mean_c`): bins `floor(t / 5) * 5`; a bin with under about 100 distinct `weather_hour`s is weak; extreme bins report their distinct days; the model gets the raw value.
+- `.claude/agents/explore-data.md` applies these rules unless a question asks otherwise; notebook `notebooks/03_explore_delays.ipynb` (local, git-ignored) builds them, with the disruption-day cut-off as a parameter (`DISRUPTION_DAY_CANCEL_SHARE`).
+
 ## 2026-12-14: project agent explore-data for data questions (user)
 
 [Why](../../personal/NOTES.md#2026-12-14-project-agent-explore-data-for-data-questions).
