@@ -10,7 +10,7 @@ A personal portfolio project in Python 3.14 with Polars, managed with uv.
 
 | Step | Status |
 | --- | --- |
-| Setup: uv, ruff, pyright, pytest, pre-commit, CI | done |
+| Setup: uv, ruff, pyright, pytest, pre-commit, poe tasks, CI | done |
 | Data pipeline: download, clean (region, time zone and label rules) and join trains and weather | done |
 | Explore the data, define the prediction problem | next |
 | Model | not started |
@@ -58,7 +58,7 @@ Every option, the data layers on disk and the optional API key: [usage guide](do
 
 | Dataset | Source | Licence |
 | --- | --- | --- |
-| Actual data v2 ("IstDaten"): scheduled and actual times of every stop of every public transport journey in Switzerland, one file per day | [opentransportdata.swiss](https://data.opentransportdata.swiss/dataset/ist-daten-v2) | [terms of use](https://opentransportdata.swiss/en/terms-of-use/), source: opentransportdata.swiss |
+| Actual data v2 ("IstDaten"): scheduled and actual times of every stop of every public transport journey in Switzerland with real-time data, one file per day | [opentransportdata.swiss](https://data.opentransportdata.swiss/dataset/ist-daten-v2) | [terms of use](https://opentransportdata.swiss/en/terms-of-use/), source: opentransportdata.swiss |
 | SwissMetNet automatic weather stations, hourly values of station Zürich / Fluntern | [MeteoSwiss](https://opendatadocs.meteoswiss.ch/a-data-groundbased/a1-automatic-weather-stations) | CC BY 4.0, source: MeteoSwiss |
 
 What each dataset contains, how to download it and what its files look like: [documentation](docs/README.md).
@@ -73,7 +73,7 @@ uv run pre-commit install
 uv run poe check
 ```
 
-`uv run poe check` runs every check CI runs, `uv run poe mutation` the tests and then mutation testing. The hooks run ruff and a Markdown check on every commit and the tests on every push; CI runs `uv run poe check` too, with the type check (pyright) and at least 90% test coverage. Details, mutation testing and the project layout: [development guide](docs/guides/development.md).
+`uv run poe check` runs every check, the same command CI runs: ruff, the type check (pyright), a Markdown check and the tests with at least 90% coverage. `uv run poe mutation` runs the tests, then mutation testing, and lists the mutants no test caught. The git hooks run ruff and a Markdown check on every commit and the tests on every push. Details, mutation testing and the project layout: [development guide](docs/guides/development.md).
 
 ## Licence
 

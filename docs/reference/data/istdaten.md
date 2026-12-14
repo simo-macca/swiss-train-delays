@@ -1,6 +1,6 @@
 # IstDaten (actual data v2), opentransportdata.swiss
 
-The scheduled and actual (or last forecast) times of every stop of every public transport journey in Switzerland, one CSV per operating day.
+The scheduled and actual (or last forecast) times of every stop of every public transport journey in Switzerland with real-time data, one CSV per operating day.
 
 ## At a glance
 

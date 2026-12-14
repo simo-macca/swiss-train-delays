@@ -2,6 +2,14 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-14: every personal skill run on the project (user)
+
+[Why](../../personal/NOTES.md#2026-12-14-every-personal-skill-run-on-the-project).
+
+- Branch `chore/skills-refresh`, one commit per skill; not merged (the user merges).
+- init-project (refresh): `.gitignore`, `AGENTS.md`, `CLAUDE.md`, `.claude/context/overview.md` and the decision log checked against the code; every name in the overview's module table exists in its module; nothing else needed changing.
+- language-practices: rules split by the skill's definition: "Writing code" (idioms, classes, context managers, type hints, PEP 20) moved from `python-practice.md` to `python.md` as "Writing Python", followed by "This project"; `python-practice.md` is now how to work (dependencies, uv, changing a quality gate, the guide) and loads only for `pyproject.toml`, `uv.lock`, `.pre-commit-config.yaml` and the CI workflow; its guide duty applies when the guide exists in this clone, with the item states applied, rejected (with the reason) or not chosen this round. No new web research: the guide's sources were read on 2026-12-09.
+
 ## 2026-12-09: one command per workflow, poe tasks (user)
 
 [Why](../../personal/NOTES.md#2026-12-09-one-command-per-workflow-poe-tasks).

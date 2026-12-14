@@ -1,24 +1,14 @@
 ---
 paths:
-  - 'src/**/*.py'
-  - 'tests/**/*.py'
-  - 'notebooks/**/*.ipynb'
   - 'pyproject.toml'
   - 'uv.lock'
   - '.pre-commit-config.yaml'
   - '.github/workflows/*.yml'
 ---
 
-# Common Python practice
+# Python practice: how to work
 
-The project follows common Python practice; the user's guide to it, with sources and the reason for each choice, is `personal/python-practices/` (git-ignored, local only; index `README.md`, the applied changes `07-what-to-change.md`). This rule keeps new work in line with it. The project's own conventions are in `python.md` (all code, including the Ruff and pyright settings) and `python-tests.md` (tests, including the strict pytest settings); the commands in `CLAUDE.md`.
-
-## Writing code
-
-- Python, not Java: a module is the namespace, a plain function is the default unit. A class only for data and behaviour that belong together or state that lives across calls; in `src/`, data records are `@dataclass` (`frozen=True` unless they must change); fixed choices are `StrEnum`; an interface is a `typing.Protocol`, satisfied without inheritance. No static-method-only classes, no getters or setters (plain attributes, `@property` only when access needs logic). Inheritance (besides `StrEnum` and `Protocol`) only for exception types and where a library requires it (`io.RawIOBase`, pydantic `BaseSettings`); pytest `Test*` classes only group tests.
-- Setup and teardown through a context manager (`with`, `@contextlib.contextmanager`); paths through `pathlib`; errors as specific exception types (a subclass of a fitting built-in where one exists, e.g. `MissingInput(FileNotFoundError)`, otherwise of `Exception` or of the project's own base, e.g. `NotArchived(DownloadError)`), caught where they can be handled; `except BaseException` only to clean up and re-raise.
-- Every function in `src/` has full type hints, parameters and return value (`-> None` included); generics with their arguments; parameters as abstract types where it helps (`Sequence`, `Mapping`, `Iterable`, `Buffer`), return values concrete; `X | None`, not `Optional[X]`. Tests and notebooks annotate where it helps the reader or pyright; fixtures and test functions need not.
-- Prefer the simplest construct that fits (PEP 20): a comprehension before a loop with `append`, the standard library before a new dependency, a few explicit lines before a clever one.
+How to work on this project the common Python way: dependencies, the environment, and how to change a quality gate. The user's guide to that practice, with sources and the reason for each choice, is `personal/python-practices/` (git-ignored, local only; index `README.md`, the items `07-what-to-change.md`). What the code itself must look like (idioms, layout, typing, the Ruff and pyright settings) is in `python.md`, the tests in `python-tests.md`, the commands in `CLAUDE.md`.
 
 ## Dependencies and environment
 
@@ -34,5 +24,5 @@ The project follows common Python practice; the user's guide to it, with sources
 
 ## Keeping the guide current
 
-- When a change adopts or drops a practice the guide describes (a tool, a rule family, a setting, a convention), update the matching file in `personal/python-practices/` in the same change, and mark the item in `07-what-to-change.md` as applied or rejected with the date. The guide is never committed.
+- When the guide exists in this clone and a change adopts or drops a practice it describes (a tool, a rule family, a setting, a convention), update the matching file in `personal/python-practices/` in the same change, and mark the item in `07-what-to-change.md` as applied, rejected (with the reason) or not chosen this round, with the date. The guide is never committed.
 - Facts in the guide come from the sources in its `sources.md` or from a measurement on this project; never from memory alone.
