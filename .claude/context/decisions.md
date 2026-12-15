@@ -2,6 +2,40 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-15: humidity, sunshine, pressure and foehn into the analysis (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-humidity-sunshine-pressure-and-foehn-into-the-analysis).
+
+- Notebook 04 (local) adds `rel_humidity_2m_mean_pct` and `dew_point_2m_mean_c`, `sunshine_sum_min`, the 3-hour change of `pressure_station_qfe_mean_hpa` and `foehn_minutes` to the stratified comparison; each is kept or dropped from further analysis by its result, and the reason is recorded.
+
+## 2026-12-15: analysis may read the weather layer directly (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-analysis-may-read-the-weather-layer-directly).
+
+- Analysis code may read `data/processed/weather/` (`weather.OUT_DIR`) besides `data/processed/joined/`, e.g. to build rain windows over every hour; the model's features still come from the joined layer, and windows into the future (next hour) are analysis only unless a forecast source is added.
+
+## 2026-12-15: reduced-service days stay in the baselines, scored with and without (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-reduced-service-days-stay-in-the-baselines-scored-with-and-without).
+
+- The disruption flag of the analysis rules is renamed reduced service (`is_reduced_service_day` in the notebooks, same rule: `is_cancelled.mean() >= 0.10` per `operating_day`; extra journeys stay flagged on their own).
+- Baselines: those rows stay in training and testing; neither the reduced-service flag nor the extra-journey flag is an input; metrics are reported on all rows and without the flagged rows (both flags, as in the analysis rules).
+
+## 2026-12-15: weather method kept, 1,000 resamples for final numbers (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-weather-method-kept-1000-resamples-for-final-numbers).
+
+- The method of [weather in depth](#2026-12-15-weather-in-depth-delays-about-twice-as-frequent-in-rain-hours) stays; final tables use 1,000 day resamples, checks keep fewer. Gust edges 50 and 70 km/h stay, compared once with MeteoSwiss's wind-warning levels.
+
+## 2026-12-15: weather of the nearest station for each stop and value (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-weather-of-the-nearest-station-for-each-stop-and-value).
+
+- Stop coordinates: dataset `service-point-v2` of opentransportdata.swiss, file `actual-date-swiss-service-point.csv` (`;`-separated, columns `number` = 7-digit stop code, `lv95East`, `lv95North`, `height`), joined on `stop_id`; 220 of 220 stops matched on 2026-12-15.
+- Stations: MeteoSwiss `ogd-smn_meta_stations.csv` (LV95 coordinates, `station_height_masl`; Latin-1) and `ogd-smn_meta_datainventory.csv` (per station and parameter `data_since`, `data_till`).
+- Per stop and value group, the nearest station (LV95 distance) that measures the group's key parameter since the first train day with no `data_till`, and whose height is within 250 m of the stop's. Groups and key parameters: precipitation `rre150h0`, temperature and humidity `tre200h0` (humidity and dew point come from the same station; in the inventory of 2026-12-15 all 148 running stations with temperature also measure humidity), pressure `prestah0`, wind `fu3010h1`, sunshine and radiation `sre000h0`, snow `htoauths`, foehn `wcc006h0`, soil `tso010hs`. About 29 stations on 2026-12-15.
+- Height limit compared at 200, 250, 300, 350 m: 250 keeps SMA for central Zurich and drops LAE (+429 m), HAI (+307 m); the mean rain-station distance per row is about 6 km, the farthest 16.5 km.
+
 ## 2026-12-15: weather in depth: delays about twice as frequent in rain hours
 
 [Why](../../personal/NOTES.md#2026-12-15-weather-in-depth-delays-about-twice-as-frequent-in-rain-hours).
@@ -35,7 +69,7 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 - Hour of day: `arr_scheduled` (labelled rows; for all rows `coalesce(arr_scheduled, dep_scheduled)`, as the join does) converted with `.dt.convert_time_zone("Europe/Zurich")`, then `.dt.hour()`; stored times stay UTC.
 - Weekday: `operating_day.dt.weekday()`.
 - Per-line views group by `line` (not `line_id`, 8 to 308 ids per numbered line, 483 for "S") and leave out `line` in `{"S", "SN"}`; totals keep them.
-- Disruption flag (analysis only): rows with `is_extra_journey`, and days with a high cancelled share (2026-05-02/03, 05-31, 10-17/18 at 15-18.5% against a median of 1.4%; the exact cut-off is set when the flag is built: 10%, [set on 2026-12-15](#2026-12-15-disruption-day-from-10-cancelled-rows-user)); numbers shown with and without.
+- Disruption flag (analysis only; renamed reduced service on [2026-12-15](#2026-12-15-reduced-service-days-stay-in-the-baselines-scored-with-and-without-user)): rows with `is_extra_journey`, and days with a high cancelled share (2026-05-02/03, 05-31, 10-17/18 at 15-18.5% against a median of 1.4%; the exact cut-off is set when the flag is built: 10%, [set on 2026-12-15](#2026-12-15-disruption-day-from-10-cancelled-rows-user)); numbers shown with and without.
 - Stations whose share of `arr_status == "REAL"` among stopped arrivals (`arr_scheduled.is_not_null() & ~is_cancelled & ~is_pass_through`) is under 50% are flagged in per-station views (on 2026-12-14: Rüti GL, Nidfurn-Haslen, Räterschen).
 - Trusted group: at least 1,000 labelled rows and 30 distinct `operating_day`s; smaller groups shown, marked small; the later baseline falls back line × hour, then line, then overall.
 - Rain (`precipitation_sum_mm` per hour): none `== 0`, light `(0, 2)`, heavy `>= 2`; check bins `== 0`, `(0, 0.5)`, `[0.5, 2)`, `[2, 5)`, `>= 5`; the model gets the raw value.
@@ -46,7 +80,7 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 
 [Why](../../personal/NOTES.md#2026-12-14-project-agent-explore-data-for-data-questions).
 
-- `.claude/agents/explore-data.md`: a project agent (tools Read, Grep, Glob, Bash), read-only over `data/processed/joined/*.parquet` only, with Polars lazy scans (`pl.scan_parquet`, aggregate before `.collect()`) or DuckDB, both already dependencies; never runs `download`, clean or `join`, never uses the network, scripts in a `mktemp -d` folder.
+- `.claude/agents/explore-data.md`: a project agent (tools Read, Grep, Glob, Bash), read-only over `data/processed/joined/*.parquet` only (since 2026-12-15 also `data/processed/weather/`: [analysis may read the weather layer directly](#2026-12-15-analysis-may-read-the-weather-layer-directly-user)), with Polars lazy scans (`pl.scan_parquet`, aggregate before `.collect()`) or DuckDB, both already dependencies; never runs `download`, clean or `join`, never uses the network, scripts in a `mktemp -d` folder.
 - Column meanings from the module docstrings and `docs/reference/`, label rules from this log and the notes; a data choice not settled here (threshold, filter, time zone of "hour of day", weather buckets) is shown under each option and listed as an open question.
 - Report: answer, table with group sizes, the exact query, the data's date range, caveats, open questions; findings for `personal/NOTES.md` are proposed, never written by the agent.
 - Listed in `CLAUDE.md` and the overview's folder map. A project agent, not a global one: it needs this project's data layers and rules.

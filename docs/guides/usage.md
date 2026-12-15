@@ -51,7 +51,7 @@ flowchart LR
 | `data/processed/weather/<station>_h_<period>.parquet` | typed parameters with English names and units, UTC interval of each hour | ~0.35 MB per station and year (about a third of the CSV) |
 | `data/processed/joined/<day>.parquet` | every row of the cleaned train day plus `weather_station`, `weather_hour`, `has_weather` and the 34 weather parameters of that hour; **the table to read** | ~0.4 MB per day |
 
-- **Read only `data/processed/joined/`** for analysis and the model; the other folders are the steps that lead to it.
+- **Read `data/processed/joined/`** for analysis and the model; the other folders are the steps that lead to it. Analysis may also read `data/processed/weather/` for the weather of every hour, including hours without trains.
 - **Why a staged layer:** after a new region or label rule, `trains --all` rebuilds every day from it in seconds, without downloading again. Weather has none: its raw files are small and kept.
 - **Why keep all three processed layers:** `processed/weather` holds every hour and station (also those no train uses) and is the input of every re-join; `processed/trains` makes a re-join with another station take seconds and lets the join be checked against its input (rows in = rows out). Together they add about 150 MB.
 - **Terms:** "clean" turns a raw or staged file into the processed Parquet; in the code and in the `--ingest` option the same step is called `ingest`.
