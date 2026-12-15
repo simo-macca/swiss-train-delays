@@ -2,11 +2,26 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-15: sunshine and foehn dropped; humidity, ice risk and pressure rise kept
+
+[Why](../../personal/NOTES.md#2026-12-15-sunshine-and-foehn-dropped-humidity-ice-risk-and-pressure-rise-kept).
+
+- Kept for further analysis and as step 6 candidates: an ice-risk flag (`air_temp_2m_mean_c` from -3 to under +3 and `rel_humidity_2m_mean_pct` >= 90), the 3-hour change of `pressure_station_qfe_mean_hpa` at the stop's pressure station (looking backwards only, so usable by the model), `rel_humidity_2m_mean_pct` (weak). Dropped from the analysis: `sunshine_sum_min` (and `global_radiation_mean_wm2`, used only to tell daylight), `foehn_minutes`, and `dew_point_2m_mean_c` (not measured on its own: humidity and temperature in the ice-risk flag cover it); the columns stay in the joined layer.
+- Measured in notebook 05 (local, `notebooks/05_weather_by_stop.ipynb`), dry hours, strata Zurich-hour band × day type × month (ice risk without month), 1,000 day resamples; chart `notebooks/figures/new_weather_variables.png`.
+
+## 2026-12-15: weather by stop: Fluntern was enough for rain, Q5 closed
+
+[Why](../../personal/NOTES.md#2026-12-15-weather-by-stop-fluntern-was-enough-for-rain-q5-closed).
+
+- Notebook 05 compares the rain of the nearest station (`precipitation_sum_mm` with `weather_station_precipitation`) with Fluntern's (SMA from `data/processed/weather/`) on the same rows: overall, by distance from Fluntern (LV95, bands 5 / 15 / 30 km) and by agreement (wet at one, both or neither). The rain windows (previous 3 hours, next hour) and the pressure change come from `joined.hourly_weather` over the weather layer. Chart `notebooks/figures/q5_nearest_vs_fluntern.png`.
+- Gust levels of MeteoSwiss for the lowlands, read on 2026-12-15 on its wind danger-level page: level 2 70-90 km/h, level 3 90-110, level 4 110-140, level 5 above 140 (higher above 1,000 m on the Jura and the northern side, 1,600 m in the Alps). Gust edges 50 and 70 km/h kept.
+- Q5 closed; the nearest-station join stays the default.
+
 ## 2026-12-15: humidity, sunshine, pressure and foehn into the analysis (user)
 
 [Why](../../personal/NOTES.md#2026-12-15-humidity-sunshine-pressure-and-foehn-into-the-analysis).
 
-- Notebook 04 (local) adds `rel_humidity_2m_mean_pct` and `dew_point_2m_mean_c`, `sunshine_sum_min`, the 3-hour change of `pressure_station_qfe_mean_hpa` and `foehn_minutes` to the stratified comparison; each is kept or dropped from further analysis by its result, and the reason is recorded.
+- Notebook 05 (local) adds `rel_humidity_2m_mean_pct` and `dew_point_2m_mean_c`, `sunshine_sum_min`, the 3-hour change of `pressure_station_qfe_mean_hpa` and `foehn_minutes` to the stratified comparison; each is kept or dropped from further analysis by its result, and the reason is recorded.
 
 ## 2026-12-15: analysis may read the weather layer directly (user)
 
@@ -25,7 +40,7 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 
 [Why](../../personal/NOTES.md#2026-12-15-weather-method-kept-1000-resamples-for-final-numbers).
 
-- The method of [weather in depth](#2026-12-15-weather-in-depth-delays-about-twice-as-frequent-in-rain-hours) stays; final tables use 1,000 day resamples, checks keep fewer. Gust edges 50 and 70 km/h stay, compared once with MeteoSwiss's wind-warning levels.
+- The method of [weather in depth](#2026-12-15-weather-in-depth-delays-about-twice-as-frequent-in-rain-hours) stays; final tables use 1,000 day resamples, checks keep fewer. Gust edges 50 and 70 km/h stay, compared once with MeteoSwiss's wind-warning levels (done: [weather by stop: Fluntern was enough for rain, Q5 closed](#2026-12-15-weather-by-stop-fluntern-was-enough-for-rain-q5-closed)).
 
 ## 2026-12-15: weather of the nearest station for each stop and value (user)
 
