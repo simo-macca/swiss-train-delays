@@ -12,11 +12,11 @@ A personal portfolio project in Python 3.14 with Polars, managed with uv.
 | --- | --- |
 | Setup: uv, ruff, pyright, pytest, pre-commit, poe tasks, CI | done |
 | Data pipeline: download, clean (region, time zone and label rules) and join trains and weather | done |
-| Explore the data, define the prediction problem | next |
+| Explore the data, define the prediction problem | in progress |
 | Model | not started |
 | Planned timetable ([GTFS](docs/reference/api/gtfs-realtime.md)), presentation (GitHub Pages) | later |
 
-The pipeline covers every Zurich S-Bahn train since 13.07.2025 (the first day of the current data format) and the hourly weather since 2020, up to the last run.
+The pipeline covers every Zurich S-Bahn train since 13.07.2025 (the first day of the current data format) and the hourly weather since 2020 of the weather stations nearest to its stops (28), up to the last run.
 
 ## How it works
 
@@ -24,13 +24,15 @@ The pipeline covers every Zurich S-Bahn train since 13.07.2025 (the first day of
 flowchart LR
     otd["opentransportdata.swiss<br/>actual train times"] --> trains["clean: Zurich S-Bahn,<br/>UTC times, delay label"]
     meteo["MeteoSwiss<br/>hourly weather"] --> weather["clean: typed,<br/>English names, UTC"]
+    sp["opentransportdata.swiss<br/>service points"] --> near["nearest station<br/>per stop and value"]
     trains --> joined["joined: every train stop<br/>+ weather of its hour"]
+    near --> joined
     weather --> joined
 ```
 
-1. **Download** each day of train data (from the monthly archive, or the dataset page for recent days) and the hourly weather of station Zürich / Fluntern.
+1. **Download** each day of train data (from the monthly archive, or the dataset page for recent days), the place of every stop, and the hourly weather of the stations nearest to the stops.
 2. **Clean** the trains: keep the S-Bahn trains that call at a station in the city of Zürich or at the airport, convert times to UTC, label each confirmed arrival as delayed (3 minutes or more) or not.
-3. **Join** every train stop with the weather of its scheduled hour, ready for analysis in `data/processed/joined/`.
+3. **Join** every train stop with the weather of its scheduled hour, each kind of value (rain, temperature, wind, ...) from the nearest station that measures it, ready for analysis in `data/processed/joined/`.
 
 ## Quick start
 
@@ -48,8 +50,8 @@ The second command downloads, cleans and joins the whole history (about 20-30 mi
 
 | Command | What it does |
 | --- | --- |
-| `uv run swiss-train-delays download {trains\|weather\|all}` | download, clean and join |
-| `uv run swiss-train-delays {trains\|weather\|all}` | clean files already downloaded, then join |
+| `uv run swiss-train-delays download {trains\|stops\|weather\|all}` | download, clean and join |
+| `uv run swiss-train-delays {trains\|stops\|weather\|all}` | clean files already downloaded, then join |
 | `uv run swiss-train-delays join` | join trains with weather again |
 
 Every option, the data layers on disk and the optional API key: [usage guide](docs/guides/usage.md).
@@ -59,7 +61,8 @@ Every option, the data layers on disk and the optional API key: [usage guide](do
 | Dataset | Source | Licence |
 | --- | --- | --- |
 | Actual data v2 ("IstDaten"): scheduled and actual times of every stop of every public transport journey in Switzerland with real-time data, one file per day | [opentransportdata.swiss](https://data.opentransportdata.swiss/dataset/ist-daten-v2) | [terms of use](https://opentransportdata.swiss/en/terms-of-use/), source: opentransportdata.swiss |
-| SwissMetNet automatic weather stations, hourly values of station Zürich / Fluntern | [MeteoSwiss](https://opendatadocs.meteoswiss.ch/a-data-groundbased/a1-automatic-weather-stations) | CC BY 4.0, source: MeteoSwiss |
+| Service points: number, place and height of every Swiss stop | [opentransportdata.swiss](https://data.opentransportdata.swiss/dataset/service-point-v2) | [terms of use](https://opentransportdata.swiss/en/terms-of-use/), source: opentransportdata.swiss |
+| SwissMetNet automatic weather stations, hourly values of the stations nearest to the stops | [MeteoSwiss](https://opendatadocs.meteoswiss.ch/a-data-groundbased/a1-automatic-weather-stations) | CC BY 4.0, source: MeteoSwiss |
 
 What each dataset contains, how to download it and what its files look like: [documentation](docs/README.md).
 

@@ -73,6 +73,41 @@ PARAMETERS: dict[str, tuple[str, type[pl.DataType]]] = {
 
 EXPECTED_HEADER = ("station_abbr", "reference_timestamp", *PARAMETERS)
 
+# Kinds of value, each measured by its own sensors: group -> (key parameter, its parameters).
+# Many stations measure only some groups (Uetliberg only sunshine), so the join can take each
+# group from a different station; a station counts as measuring a group when it measures the
+# key parameter. Every parameter belongs to exactly one group.
+GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "precipitation": ("rre150h0", ("rre150h0",)),
+    "temperature": (  # air temperature and humidity at 2 m (same screen), plus 5 cm over grass
+        "tre200h0",
+        (
+            *("tre200h0", "tre200hn", "tre200hx", "tre005h0", "tre005hn"),
+            *("ure200h0", "pva200h0", "tde200h0"),
+        ),
+    ),
+    "pressure": ("prestah0", ("prestah0", "pp0qffh0", "pp0qnhh0", "ppz700h0", "ppz850h0")),
+    "wind": (
+        "fu3010h1",
+        (
+            *("fkl010h1", "dkl010h0", "fkl010h0", "fu3010h0"),
+            *("fu3010h1", "fkl010h3", "fu3010h3", "fve010h0"),
+        ),
+    ),
+    "foehn": ("wcc006h0", ("wcc006h0",)),  # foehn index: computed only at some stations
+    "snow": ("htoauths", ("htoauths",)),
+    "radiation": (  # sunshine, radiation and the evaporation computed from them
+        "sre000h0",
+        ("gre000h0", "oli000h0", "olo000h0", "osr000h0", "ods000h0", "sre000h0", "erefaoh0"),
+    ),
+    "soil": ("tso010hs", ("tso005hs", "tso010hs", "tso020hs")),
+}
+
+
+def group_columns(group: str) -> tuple[str, ...]:
+    """The output column names of a group's parameters, e.g. `("precipitation_sum_mm",)`."""
+    return tuple(PARAMETERS[code][0] for code in GROUPS[group][1])
+
 
 def is_hourly_csv(name: str) -> bool:
     """An hourly station file; not daily (`_d_`) or 10-minute (`_t_`) files, not train data."""

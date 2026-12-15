@@ -1,0 +1,23 @@
+station_abbr;parameter_shortname;meas_cat_nr;data_since;data_till;owner
+KLO;fu3010h1;1;01.01.1981 00:00;;MeteoSchweiz
+KLO;htoauths;1;11.05.2021 14:00;;MeteoSchweiz
+KLO;prestah0;1;01.02.2004 00:00;;MeteoSchweiz
+KLO;rre150h0;1;01.01.1981 00:00;;MeteoSchweiz
+KLO;rre150d0;1;01.01.1981 00:00;;MeteoSchweiz
+KLO;sre000h0;1;01.01.1981 00:00;;MeteoSchweiz
+KLO;tre200h0;1;01.01.1981 00:00;;MeteoSchweiz
+KLO;tso010hs;1;09.09.2005 09:00;;MeteoSchweiz
+LAE;fu3010h1;1;21.11.1989 10:00;;MeteoSchweiz
+LAE;prestah0;1;01.02.2004 00:00;;MeteoSchweiz
+LAE;rre150h0;1;27.10.2025 12:00;;MeteoSchweiz
+LAE;sre000h0;1;21.11.1989 10:00;;MeteoSchweiz
+LAE;tre200h0;1;21.11.1989 10:00;;MeteoSchweiz
+SMA;fu3010h1;1;01.01.1981 00:00;;MeteoSchweiz
+SMA;htoauths;1;14.05.2024 14:00;;MeteoSchweiz
+SMA;prestah0;1;01.02.2004 00:00;;MeteoSchweiz
+SMA;rre150h0;1;01.01.1981 00:00;;MeteoSchweiz
+SMA;sre000h0;1;01.01.1981 00:00;;MeteoSchweiz
+SMA;tre200h0;1;01.01.1981 00:00;;MeteoSchweiz
+SMA;tso010hs;1;01.01.1981 00:00;17.07.2007 06:00;MeteoSchweiz
+SMA;wcc006h0;1;01.01.1981 01:00;;MeteoSchweiz
+UEB;sre000h0;1;06.01.2012 09:00;;MeteoSchweiz

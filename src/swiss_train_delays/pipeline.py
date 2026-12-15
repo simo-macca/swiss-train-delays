@@ -1,5 +1,9 @@
 """Download raw files and clean them into Parquet with the existing ingest functions.
 
+Trains (`fetch_trains`, below), today's service-point list (`fetch_stops`), the hourly files of
+a weather station (`fetch_weather`) and MeteoSwiss' station list and inventory
+(`fetch_weather_meta`, read as they are by `stations`, never cleaned).
+
 Ingest modes (`ingest`):
 
 - "each": clean every file right after it is downloaded (default). The train CSV is then
@@ -33,7 +37,7 @@ from pathlib import Path
 
 import httpx
 
-from swiss_train_delays import download, http_client, trains, weather
+from swiss_train_delays import download, http_client, stops, trains, weather
 
 logger = logging.getLogger(__name__)
 
@@ -344,5 +348,63 @@ def fetch_weather(
             else:
                 logger.debug("%s: unchanged on the server, not cleaned (ingest none)", name)
             report.skipped.append(name)
+    ingester.finish()
+    return report
+
+
+def fetch_weather_meta(raw_dir: Path, *, force: bool = False) -> Report:
+    """Download the MeteoSwiss station list and data inventory into raw_dir (only when they
+    changed on the server). They are read as they are by `stations`, so nothing is cleaned.
+
+    A file that can't be downloaded is reported as missing with a warning; a disk error stops
+    the run.
+    """
+    report = Report()
+    for name in download.WEATHER_META_FILES:
+        csv = raw_dir / name
+        if force:
+            csv.with_name(csv.name + ".etag").unlink(missing_ok=True)
+        try:
+            changed = download.download_if_changed(download.WEATHER_META_URL.format(name), csv)
+        except NETWORK_ERRORS as e:
+            logger.warning("not available: %s: %s", name, e)
+            report.missing.append(name)
+            continue
+        if changed:
+            report.downloaded.append(csv)
+            logger.info("downloaded %s", csv)
+        else:
+            report.skipped.append(name)
+    return report
+
+
+def fetch_stops(
+    raw_dir: Path, out_dir: Path, *, ingest: str = "each", force: bool = False
+) -> Report:
+    """Download today's service-point list into raw_dir (only when it changed on the server)
+    and clean it into out_dir (`stops.ingest`).
+
+    Like a weather file, a list that can't be found or downloaded is reported as missing with a
+    warning and the run goes on; a disk error stops it.
+    """
+    report = Report()
+    ingester = _Ingester(ingest, stops.ingest, out_dir, report)
+    csv = raw_dir / download.SERVICE_POINT_NAME
+    if force:
+        csv.with_name(csv.name + ".etag").unlink(missing_ok=True)
+    try:
+        changed = download.download_if_changed(download.service_points_url(), csv)
+    except NETWORK_ERRORS as e:
+        logger.warning("not available: %s: %s", csv.name, e)
+        report.missing.append(csv.name)
+        return report
+    if changed:
+        report.downloaded.append(csv)
+        logger.info("downloaded %s", csv)
+        ingester.add(csv)
+    elif not (out_dir / stops.OUT_NAME).exists() and ingest != "none":
+        ingester.add(csv)  # unchanged on the server, but not cleaned yet
+    else:
+        report.skipped.append(csv.name)
     ingester.finish()
     return report

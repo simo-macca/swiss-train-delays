@@ -14,7 +14,7 @@ Measurements from about 160 automatic weather stations (the STAC collection says
 | Access | open data, no key ([STAC API](../api/meteoswiss-stac.md)) |
 | Licence | CC BY 4.0, "Source: MeteoSwiss" |
 
-How to download it: [../api/meteoswiss-stac.md](../api/meteoswiss-stac.md). Structure of an hourly station file as found in practice: [../file-formats/meteoswiss-smn-hourly-csv.md](../file-formats/meteoswiss-smn-hourly-csv.md).
+How to download it: [../api/meteoswiss-stac.md](../api/meteoswiss-stac.md). Structure of an hourly station file as found in practice: [../file-formats/meteoswiss-smn-hourly-csv.md](../file-formats/meteoswiss-smn-hourly-csv.md); of the station list and data inventory: [../file-formats/meteoswiss-smn-meta-csv.md](../file-formats/meteoswiss-smn-meta-csv.md).
 
 ## Files
 

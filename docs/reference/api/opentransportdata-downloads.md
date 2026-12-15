@@ -67,6 +67,10 @@ https://archive.opentransportdata.swiss/istdaten/<year>/ist-daten-v2-<year>-<mon
 - A month that isn't archived yet answers HTTP 404 (tried on 2026-12-02: `ist-daten-v2-2026-12.zip` 404, `ist-daten-v2-2026-11.zip` available).
 - Size: `ist-daten-v2-2026-10.zip` is 1.45 GB; unzipped that is roughly 30 daily CSVs of ~660 MB, about 20 GB. Extract one day at a time (`unzip <zip> <file>`) if disk space is short.
 
+## Other datasets: the service-point list
+
+The same ways work for other datasets of the portal. The service-point list ([../data/service-points.md](../data/service-points.md)) has a stable file name, so its link is found on its dataset page (<https://data.opentransportdata.swiss/dataset/service-point-v2>) as the one ending in `/download/actual-date-swiss-service-point.csv`, or with CKAN `package_show?id=service-point-v2`. Tried on 2026-12-15: the link answers with `302` to a signed storage URL, like the daily files, and the file carries an `ETag`, so a client can ask with `If-None-Match` and get `304` while it is unchanged.
+
 ## Example in Python (standard library only, untested)
 
 ```python

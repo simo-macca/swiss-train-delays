@@ -8,8 +8,11 @@ from samples import WEATHER_SAMPLE
 
 from swiss_train_delays.weather import (
     EXPECTED_HEADER,
+    GROUPS,
+    PARAMETERS,
     SUMMARY_CHECKS,
     clean,
+    group_columns,
     ingest_all,
     read_weather,
     summary,
@@ -131,3 +134,15 @@ def test_summary_counts_missing_hours_per_station(tmp_path):
         "empty_parameters",
     ]
     assert set(SUMMARY_CHECKS) <= set(s.columns)  # what a long table filters on
+
+
+def test_every_parameter_is_in_exactly_one_group():
+    grouped = [code for _, codes in GROUPS.values() for code in codes]
+    assert sorted(grouped) == sorted(PARAMETERS)
+    for key, codes in GROUPS.values():
+        assert key in codes  # the key parameter belongs to its own group
+
+
+def test_group_columns_are_the_english_names():
+    assert group_columns("precipitation") == ("precipitation_sum_mm",)
+    assert group_columns("foehn") == ("foehn_minutes",)

@@ -1,4 +1,4 @@
-"""Download the raw files: daily IstDaten CSVs and hourly MeteoSwiss station CSVs.
+"""Download the raw files: daily IstDaten CSVs, the service-point list and MeteoSwiss CSVs.
 
 Sources (details in docs/reference/api/):
 
@@ -9,8 +9,10 @@ Sources (details in docs/reference/api/):
   the last 50 days, the whole ~660 MB CSV each). Their URLs come from the CKAN API when
   OTD_CKAN_KEY is set (shell or .env, see settings.py), otherwise from the links on the dataset
   page itself (no key needed).
-- Weather: the STAC API of data.geo.admin.ch lists the files of a station; a file is only
-  downloaded again when its ETag changed.
+- Stops: the service-point list of today (`actual-date-swiss-service-point.csv`, about 27 MB,
+  republished daily), linked on the service-point-v2 dataset page (no key needed).
+- Weather: the STAC API of data.geo.admin.ch lists the files of a station; the station list
+  and data inventory have fixed URLs. A file is only downloaded again when its ETag changed.
 
 The HTTP itself (shared client, retries, `.part` files, range reads) is in http_client.py.
 """
@@ -48,6 +50,11 @@ ARCHIVE_ZIP = "https://archive.opentransportdata.swiss/istdaten/{y}/ist-daten-v2
 # The first day of IstDaten v2 (in ist-daten-v2-2025-07.zip); earlier days exist only as v1
 FIRST_V2_DAY = date(2025, 7, 13)
 STAC_ITEM = "https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-smn/items/{}"
+# The station list and data inventory of the automatic stations (stable URLs)
+WEATHER_META_URL = "https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/{}"
+WEATHER_META_FILES = ("ogd-smn_meta_stations.csv", "ogd-smn_meta_datainventory.csv")
+SERVICE_POINT_PAGE = "https://data.opentransportdata.swiss/dataset/service-point-v2"
+SERVICE_POINT_NAME = "actual-date-swiss-service-point.csv"
 
 # Download link of a daily file on the dataset page, e.g. .../download/2026-11-24_istdaten.csv
 DAILY_LINK = re.compile(
@@ -177,6 +184,29 @@ def archive_day(day: date, out_dir: Path) -> Path | None:
                 return save_chunks(chunks, out_dir / train_file_name(day))
         except (zipfile.BadZipFile, EOFError) as e:  # corrupt member, bad CRC
             raise DownloadError(f"{url}: {info.filename} is damaged ({e})") from e
+
+
+# --- Stops ------------------------------------------------------------------------------------
+
+
+def service_points_url_from_page(html: str) -> str:
+    """The download URL of today's service-point list among the links of its dataset page.
+
+    Raises DownloadError when no link ends with the file name (e.g. the page changed).
+    """
+    for link in BeautifulSoup(html, "html.parser").find_all("a", href=True):
+        href = link.get("href")
+        if not isinstance(href, str):  # bs4 gives a list for multi-valued attributes, never here
+            continue
+        url = urljoin(SERVICE_POINT_PAGE, href)  # also works if the page uses relative links
+        if url.endswith(f"/download/{SERVICE_POINT_NAME}"):
+            return url
+    raise DownloadError(f"{SERVICE_POINT_PAGE}: no link to {SERVICE_POINT_NAME}")
+
+
+def service_points_url() -> str:
+    """The download URL of today's service-point list (from its dataset page)."""
+    return service_points_url_from_page(fetch_text(SERVICE_POINT_PAGE))
 
 
 # --- Weather ----------------------------------------------------------------------------------

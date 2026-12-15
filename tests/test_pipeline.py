@@ -12,6 +12,7 @@ from samples import (
     ARCHIVED,
     NOT_ARCHIVED,
     RECENT,
+    STOPS_SAMPLE,
     WEATHER_SAMPLE,
     debug_messages,
     names,
@@ -413,3 +414,65 @@ class TestFetchWeather:
         monkeypatch.setattr(download, "download_if_changed", disk_full)
         with pytest.raises(http_client.LocalWriteError):
             pipeline.fetch_weather("sma", 2025, dirs.raw, dirs.out)
+
+
+class TestFetchStops:
+    URL = "https://data.opentransportdata.swiss/dataset/x/download/actual-date-swiss-service-point.csv"
+
+    @pytest.fixture
+    def stops_server(self, server):
+        """The dataset page links today's list; the list itself has an ETag."""
+        server.files[download.SERVICE_POINT_PAGE] = f'<a href="{self.URL}">x</a>'.encode()
+        server.files[self.URL] = STOPS_SAMPLE.read_bytes()
+        server.etags[self.URL] = '"v1"'
+        return server
+
+    def test_downloaded_cleaned_then_skipped_while_unchanged(self, stops_server, dirs):
+        first = pipeline.fetch_stops(dirs.raw, dirs.out)
+        assert names(first.downloaded) == ["actual-date-swiss-service-point.csv"]
+        assert names(first.written) == ["service_points.parquet"]
+        second = pipeline.fetch_stops(dirs.raw, dirs.out)  # same ETag: 304
+        assert second.written == []
+        assert second.skipped == ["actual-date-swiss-service-point.csv"]
+        (dirs.out / "service_points.parquet").unlink()
+        third = pipeline.fetch_stops(dirs.raw, dirs.out)  # unchanged, but not cleaned any more
+        assert names(third.written) == ["service_points.parquet"]
+
+    def test_force_downloads_again(self, stops_server, dirs):
+        pipeline.fetch_stops(dirs.raw, dirs.out)
+        again = pipeline.fetch_stops(dirs.raw, dirs.out, force=True)
+        assert names(again.downloaded) == ["actual-date-swiss-service-point.csv"]
+
+    def test_ingest_none_only_downloads(self, stops_server, dirs):
+        report = pipeline.fetch_stops(dirs.raw, dirs.out, ingest="none")
+        assert names(report.downloaded) == ["actual-date-swiss-service-point.csv"]
+        assert report.written == []
+        assert pipeline.fetch_stops(dirs.raw, dirs.out, ingest="none").skipped == [
+            "actual-date-swiss-service-point.csv"
+        ]
+
+    def test_page_not_found_reports_the_list_missing(self, server, dirs, caplog):
+        report = pipeline.fetch_stops(dirs.raw, dirs.out)  # the fake server has no page: 404
+        assert report.missing == ["actual-date-swiss-service-point.csv"]
+        [warning] = warning_messages(caplog)
+        assert warning.startswith("not available: actual-date-swiss-service-point.csv: ")
+
+
+class TestFetchWeatherMeta:
+    def test_both_files_downloaded_then_skipped_while_unchanged(self, server, dirs):
+        for name in download.WEATHER_META_FILES:
+            url = download.WEATHER_META_URL.format(name)
+            server.files[url] = b"station_abbr;x\nSMA;1\n"
+            server.etags[url] = '"v1"'
+        first = pipeline.fetch_weather_meta(dirs.raw)
+        assert names(first.downloaded) == list(download.WEATHER_META_FILES)
+        assert first.written == []  # read as they are, never cleaned
+        second = pipeline.fetch_weather_meta(dirs.raw)
+        assert second.skipped == list(download.WEATHER_META_FILES)
+        forced = pipeline.fetch_weather_meta(dirs.raw, force=True)
+        assert names(forced.downloaded) == list(download.WEATHER_META_FILES)
+
+    def test_file_not_on_the_server_is_reported_missing(self, server, dirs, caplog):
+        report = pipeline.fetch_weather_meta(dirs.raw)  # the fake server has neither: 404
+        assert report.missing == list(download.WEATHER_META_FILES)
+        assert len(warning_messages(caplog)) == 2

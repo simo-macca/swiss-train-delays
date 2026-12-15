@@ -1,11 +1,12 @@
 """Join every cleaned train row with the weather of the hour of its scheduled time.
 
 Output: data/processed/joined/<day>.parquet, one file per train day: every column of
-data/processed/trains/<day>.parquet, then `weather_station`, `weather_hour`, `has_weather` and
-the weather parameters of data/processed/weather (English names with units, e.g.
-`precipitation_sum_mm`). This is the table to read for analysis and the model. The command line
-runs it after every download or cleaning that wrote files, or on its own: `swiss-train-delays
-join` (see `swiss_train_delays.cli`).
+data/processed/trains/<day>.parquet, then one station column per kind of value
+(`weather_station_precipitation`, `weather_station_temperature`, ...: `weather.GROUPS`),
+`weather_hour`, `has_weather` and the weather parameters of data/processed/weather (English
+names with units, e.g. `precipitation_sum_mm`). This is the table to read for analysis and the
+model. The command line runs it after every download or cleaning that wrote files, or on its
+own: `swiss-train-delays join` (see `swiss_train_delays.cli`).
 
 How a row finds its weather, and why:
 
@@ -15,14 +16,16 @@ How a row finds its weather, and why:
    row covers interval_start <= t < interval_end and the intervals are whole hours, so that is
    an equality join on `weather_hour = interval_start`. Rows without any scheduled time
    (clock-change hours) get no hour and no weather.
-2. Its station: a StationRule adds `weather_station`. Today every row gets one station
-   (SingleStation, option A: the simplest start). A regional summary of several stations
-   (option B) or the nearest station of each stop (option C) are other rules, together with the
-   weather they need; the join itself doesn't change.
-3. A left join on (`weather_station`, `weather_hour`): every train row stays, exactly once
-   (at most one weather row per station and hour is enforced). `has_weather` says whether the
-   row got weather values (at least one parameter; an hour the station recorded as all empty
-   counts as no weather). Rows without keep empty weather: rows without a scheduled time (never
+2. Its stations: a StationRule adds one station column per kind of value (group), because
+   many stations measure only some of them. NearestStation (option C, the command line's
+   default) gives each stop the nearest station that measures the group
+   (`swiss_train_delays.stations`); SingleStation (option A) gives every row one station for
+   everything, e.g. Zürich / Fluntern. A regional summary (option B) would be another rule.
+3. One left join per group on (its station column, `weather_hour`), adding that group's
+   parameters: every train row stays, exactly once (at most one weather row per station and
+   hour is enforced). `has_weather` says whether the row got any weather value (at least one
+   parameter of any group; an hour a station recorded as all empty counts as no weather for
+   that group). Rows without keep empty weather: rows without a scheduled time (never
    joinable), hours MeteoSwiss hasn't published yet (after the station's last hour: a later run
    fills them) and gaps in the station's history (never filled). Each run logs the days with
    such rows; `summary` counts them.
@@ -49,9 +52,12 @@ OUT_DIR = PROCESSED_DIR / "joined"
 TRAINS_DIR = trains.OUT_DIR
 WEATHER_DIR = weather.OUT_DIR
 SUMMARY_CHECKS = ("without_time", "weather_missing")  # days worth a look (summary)
-DEFAULT_STATION = "SMA"  # Zürich / Fluntern for the whole region; more stations: not yet measured
-KEY_COLUMNS = ("weather_station", "weather_hour")
+DEFAULT_STATION = "SMA"  # Zürich / Fluntern: the station of SingleStation by default
+# One column per group: the station that group's values come from
+STATION_COLUMNS = tuple(f"weather_station_{group}" for group in weather.GROUPS)
+MAIN_STATION_COLUMN = "weather_station_precipitation"  # names the cause of missing weather
 PARAMETER_COLUMNS = tuple(name for name, _ in weather.PARAMETERS.values())  # added by the join
+ADDED_COLUMNS = (*STATION_COLUMNS, "weather_hour", "has_weather", *PARAMETER_COLUMNS)
 # Cleaned weather files: <station>_h_<period>.parquet, e.g. sma_h_recent.parquet
 WEATHER_FILE = re.compile(r"^[a-z0-9]+_h_.+\.parquet$", re.IGNORECASE)
 
@@ -62,7 +68,7 @@ class MissingInput(FileNotFoundError):
 
 
 class StationRule(Protocol):
-    """Which weather station each train row takes its weather from."""
+    """Which weather station each train row takes each group of its weather from."""
 
     @property
     def stations(self) -> list[str]:
@@ -70,13 +76,13 @@ class StationRule(Protocol):
         ...
 
     def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
-        """The rows with a `weather_station` column added."""
+        """The rows with every column of STATION_COLUMNS added (null: no station)."""
         ...
 
 
 @dataclass(frozen=True)
 class SingleStation:
-    """Option A: every row takes the weather of one station."""
+    """Option A: every row takes all its weather from one station."""
 
     station: str = DEFAULT_STATION
 
@@ -85,7 +91,41 @@ class SingleStation:
         return [self.station.upper()]
 
     def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
-        return rows.with_columns(weather_station=pl.lit(self.station.upper()))
+        return rows.with_columns(pl.lit(self.station.upper()).alias(c) for c in STATION_COLUMNS)
+
+
+@dataclass(frozen=True)
+class NearestStation:
+    """Option C: each stop takes each group from the station `stations.build` picked for it
+    (one row per `stop_id` and `group` with its `station`). A stop or group without a pick
+    gets no station, so empty weather."""
+
+    picked: pl.DataFrame
+
+    @classmethod
+    def from_file(cls, path: str | Path) -> NearestStation:
+        """The picks of a stop_stations.parquet (`swiss_train_delays.stations`)."""
+        return cls(pl.read_parquet(path).select("stop_id", "group", "station"))
+
+    @property
+    def stations(self) -> list[str]:
+        return sorted(self.picked["station"].unique())
+
+    def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
+        wide = (
+            self.picked.pivot(on="group", index="stop_id", values="station")
+            .lazy()
+            .select(
+                "stop_id",
+                *[
+                    (pl.col(g) if g in self.picked["group"] else pl.lit(None, pl.String)).alias(
+                        f"weather_station_{g}"
+                    )
+                    for g in weather.GROUPS
+                ],
+            )
+        )
+        return rows.join(wide, on="stop_id", how="left", validate="m:1", maintain_order="left")
 
 
 def is_weather_parquet(name: str) -> bool:
@@ -104,7 +144,8 @@ def train_hour() -> pl.Expr:
 
 
 def hourly_weather(weather_dir: str | Path) -> pl.LazyFrame:
-    """One row per station and hour: `weather_station`, `weather_hour` and the parameters.
+    """One row per station and hour: `weather_station`, `weather_hour`, `has_weather` (any
+    parameter) and the parameters.
 
     Reads every cleaned weather file in weather_dir, all stations (a few MB per station and
     year). Where two files cover the same hour (the current-year file and the history decade
@@ -124,7 +165,7 @@ def hourly_weather(weather_dir: str | Path) -> pl.LazyFrame:
     return (
         pl.concat(frames)
         .sort("weather_station", "weather_hour", "_priority")
-        .unique(subset=KEY_COLUMNS, keep="first", maintain_order=True)
+        .unique(subset=["weather_station", "weather_hour"], keep="first", maintain_order=True)
         .drop("_priority")
     )
 
@@ -160,18 +201,50 @@ def join_day(
     Raises ValueError if the rule gives a row a station without any weather (`available`: the
     stations in `hourly`, worked out here if not given; weather_dir only names the folder in the
     message).
-    A row the rule leaves without a station (null) gets empty weather, like an hour not
-    published yet, and is counted under `weather_missing`.
+    A row the rule leaves without a station (null) gets empty weather for that group, like an
+    hour not published yet; a row without any weather is counted under `weather_missing`.
     """
+    train_columns = pl.scan_parquet(trains_path).collect_schema().names()
     rows = rule.assign(pl.scan_parquet(trains_path)).with_columns(train_hour())
     if available is None:
         available = stations_in(hourly)
-    assigned = rows.select(pl.col("weather_station").drop_nulls().unique()).collect().to_series()
+    assigned = (
+        rows.select(pl.concat_list(STATION_COLUMNS).explode().drop_nulls().unique())
+        .collect()
+        .to_series()
+    )
     if error := stations_without_weather(set(assigned), available, weather_dir):
         raise ValueError(f"the station rule gave rows a station without weather: {error}")
-    return rows.join(
-        hourly, on=KEY_COLUMNS, how="left", validate="m:1", maintain_order="left"
-    ).with_columns(pl.col("has_weather").fill_null(False))
+    # Only the day's hours and stations: each group joins the weather again, and the weather of
+    # every station and year is far larger than one day (519 days: 21 s instead of 3 min)
+    first, last = (
+        rows.select(
+            pl.col("weather_hour").min().alias("first"), pl.col("weather_hour").max().alias("last")
+        )
+        .collect()
+        .row(0)
+    )
+    hourly = hourly.filter(
+        pl.col("weather_hour").is_between(first, last),
+        pl.col("weather_station").is_in(assigned.to_list()),
+    )
+    for group in weather.GROUPS:
+        columns = weather.group_columns(group)
+        values = hourly.select(
+            pl.col("weather_station").alias(f"weather_station_{group}"),
+            "weather_hour",
+            pl.any_horizontal(pl.col(columns).is_not_null()).alias(f"_has_{group}"),
+            *columns,
+        )
+        rows = rows.join(
+            values,
+            on=[f"weather_station_{group}", "weather_hour"],
+            how="left",
+            validate="m:1",
+            maintain_order="left",
+        )
+    has_any = pl.any_horizontal(f"_has_{group}" for group in weather.GROUPS).fill_null(False)
+    return rows.with_columns(has_weather=has_any).select(*train_columns, *ADDED_COLUMNS)
 
 
 def join_all(
@@ -214,15 +287,17 @@ def _last_hours(hourly: pl.LazyFrame) -> pl.LazyFrame:
 
 def _log_days_without_weather(paths: list[Path], last_hours: pl.LazyFrame) -> None:
     """Log each day with rows that have a scheduled time but no weather, by cause: an hour after
-    the station's last published hour (a later run fills it), a gap in the station's history
-    (never filled), or a row the station rule gave no station."""
+    the last published hour of the row's precipitation station (a later run fills it), a gap in
+    that station's history (never filled), or a row the station rule gave no such station."""
     no_weather = pl.col("weather_hour").is_not_null() & ~pl.col("has_weather")
     has_station = pl.col("weather_station").is_not_null()
     after_last = pl.col("_last").is_null() | (pl.col("weather_hour") > pl.col("_last"))
     for path in paths:
         waiting, gap, no_station = (
             pl.scan_parquet(path)
-            .select("weather_station", "weather_hour", "has_weather")
+            .select(
+                pl.col(MAIN_STATION_COLUMN).alias("weather_station"), "weather_hour", "has_weather"
+            )
             .join(last_hours, on="weather_station", how="left")
             .select(
                 (no_weather & has_station & after_last).sum().alias("waiting"),
@@ -253,7 +328,7 @@ def _remove_stale_days(out_dir: Path, keep: set[str]) -> None:
 def summary(parquet_paths: list[Path]) -> pl.DataFrame:
     """One row per file: rows, rows with weather, rows without a scheduled time (clock-change
     hours), rows with a time but no weather (not published yet, a gap at the station, or no
-    station), and the station(s) used."""
+    station), and how many stations were used (any group)."""
     return pl.concat(
         pl.scan_parquet(p).select(
             pl.lit(p.name).alias("file"),
@@ -263,7 +338,7 @@ def summary(parquet_paths: list[Path]) -> pl.DataFrame:
             (pl.col("weather_hour").is_not_null() & ~pl.col("has_weather"))
             .sum()
             .alias("weather_missing"),
-            pl.col("weather_station").unique().sort().str.join(", ").alias("stations"),
+            pl.concat_list(STATION_COLUMNS).explode().drop_nulls().n_unique().alias("stations"),
         )
         for p in parquet_paths
     ).collect()
