@@ -2,6 +2,13 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-15: Docker and hosting wait until there is a model (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-docker-and-hosting-wait-until-there-is-a-model).
+
+- No Dockerfile, Compose file, server or remote storage for now. Code reads and writes data only through the layer folders (`data/raw/`, `data/staged/`, `data/processed/`, each settable with `--raw-dir` / `--staged-dir` / `--out-dir`), so moving them to a server's disk later changes a path, not the code; object storage would need the run lock (`common.exclusive_lock`, `fcntl.flock`) and the atomic replace of `common.write_parquet` adapted, since both assume a local file system.
+- Candidates named for later (roadmap step 8, not decided): a GitHub Actions schedule or a server timer for `download all`, S3-compatible storage such as Cloudflare R2, Docker for a prediction API, Docker Compose only with a live frontend, GitHub Pages otherwise.
+
 ## 2026-12-15: sunshine and foehn dropped; humidity, ice risk and pressure rise kept
 
 [Why](../../personal/NOTES.md#2026-12-15-sunshine-and-foehn-dropped-humidity-ice-risk-and-pressure-rise-kept).
