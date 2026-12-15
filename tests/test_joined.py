@@ -211,9 +211,17 @@ class StationPerStop:
     def stations(self) -> list[str]:
         return sorted({*self.by_stop.values(), "SMA"})  # SMA: every stop not in the table
 
+    depth = 1
+
     def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
-        station = pl.col("stop_id").replace_strict(self.by_stop, default="SMA")
-        return rows.with_columns(station.alias(c) for c in joined.STATION_COLUMNS)
+        return rows.with_columns(
+            first_choice(pl.col("stop_id").replace_strict(self.by_stop, default="SMA"))
+        )
+
+
+def first_choice(station: pl.Expr) -> list[pl.Expr]:
+    """station as every group's only candidate, as a rule's assign adds it."""
+    return [station.alias(joined.candidate_column(g, 1)) for g in weather.GROUPS]
 
 
 def test_another_station_rule_joins_each_row_with_its_station(processed):
@@ -241,11 +249,13 @@ def test_rule_that_assigns_a_station_without_weather_is_an_error(processed):
         def stations(self) -> list[str]:
             return ["SMA"]
 
+        depth = 1
+
         def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
             station = (
                 pl.when(pl.col("stop_id") == 8503000).then(pl.lit("XYZ")).otherwise(pl.lit("SMA"))
             )
-            return rows.with_columns(station.alias(c) for c in joined.STATION_COLUMNS)
+            return rows.with_columns(first_choice(station))
 
     with pytest.raises(ValueError, match="the station rule gave rows a station without") as error:
         join_sample(processed, ForgetfulRule())
@@ -263,9 +273,11 @@ def test_row_without_a_station_gets_empty_weather(processed, caplog):
         def stations(self) -> list[str]:
             return ["SMA"]
 
+        depth = 1
+
         def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
             station = pl.when(pl.col("stop_id") != 8503000).then(pl.lit("SMA"))  # HB: no station
-            return rows.with_columns(station.alias(c) for c in joined.STATION_COLUMNS)
+            return rows.with_columns(first_choice(station))
 
     [path] = joined.join_all(
         processed / "trains", processed / "weather", processed / "joined", PartialTable()
@@ -283,14 +295,21 @@ def test_row_without_a_station_gets_empty_weather(processed, caplog):
     ]
 
 
-def picks(rows: list[tuple[int, str, str]]) -> joined.NearestStation:
-    """A NearestStation rule from (stop_id, group, station) rows, as stations.build writes them."""
+def picks(rows: list[tuple[int, str, str] | tuple[int, str, str, int]]) -> joined.NearestStation:
+    """A NearestStation rule from (stop_id, group, station[, rank]) rows (rank 1 if left out),
+    as stations.build writes them."""
+    full = [(*row, 1) if len(row) == 3 else row for row in rows]
     return joined.NearestStation(
         pl.DataFrame(
-            rows,
-            schema={"stop_id": pl.Int32, "group": pl.String, "station": pl.String},
+            full,
+            schema={
+                "stop_id": pl.Int32,
+                "group": pl.String,
+                "station": pl.String,
+                "rank": pl.UInt8,
+            },
             orient="row",
-        )
+        ).select("stop_id", "group", "rank", "station")
     )
 
 
@@ -332,12 +351,50 @@ def test_stop_without_picks_gets_no_station_and_no_weather(processed):
 def test_nearest_station_rule_reads_the_picks_of_a_file(tmp_path):
     path = tmp_path / "stop_stations.parquet"
     pl.DataFrame(
-        {"stop_id": [1], "group": ["snow"], "station": ["KLO"], "distance_km": [2.0]},
-        schema_overrides={"stop_id": pl.Int32},
+        {
+            "stop_id": [1, 1],
+            "group": ["snow", "snow"],
+            "rank": [1, 2],
+            "station": ["KLO", "SMA"],
+            "distance_km": [2.0, 9.0],
+        },
+        schema_overrides={"stop_id": pl.Int32, "rank": pl.UInt8},
     ).write_parquet(path)
     rule = joined.NearestStation.from_file(path)
-    assert rule.picked.columns == ["stop_id", "group", "station"]
-    assert rule.stations == ["KLO"]
+    assert rule.picked.columns == ["stop_id", "group", "rank", "station"]
+    assert rule.stations == ["KLO", "SMA"]
+    assert rule.depth == 2
+
+
+def test_hour_missing_at_the_nearest_station_comes_from_the_fallback(processed):
+    six = pl.col("interval_start") == at(6, 0)
+    klo = clean_weather().with_columns(
+        station=pl.lit("KLO"),
+        precipitation_sum_mm=pl.when(six).then(None).otherwise(pl.lit(7.5)),  # outage at 06:00
+    )
+    klo.write_parquet(processed / "weather" / "klo_h_recent.parquet")
+    hb, hardbruecke = 8503000, 8503020
+    rule = picks(
+        [
+            (hb, "precipitation", "KLO", 1),
+            (hb, "precipitation", "SMA", 2),  # its fallback
+            (hardbruecke, "precipitation", "KLO", 1),  # no fallback
+        ]
+    )
+    df = join_sample(processed, rule)
+    hb_six = journey(df, "test:s12").filter(pl.col("stop_id") == hb).row(0, named=True)
+    sma_six = clean_weather().filter(six)["precipitation_sum_mm"].item()
+    assert hb_six["weather_station_precipitation"] == "SMA"  # names the station used
+    assert hb_six["precipitation_sum_mm"] == sma_six
+    hb_seven = journey(df, "test:s-rules").filter(pl.col("stop_id") == hb).row(0, named=True)
+    assert hb_seven["weather_hour"] == at(7, 0)
+    assert hb_seven["weather_station_precipitation"] == "KLO"  # the nearest has this hour
+    assert hb_seven["precipitation_sum_mm"] == 7.5
+    alone = journey(df, "test:s12").filter(pl.col("stop_id") == hardbruecke).row(0, named=True)
+    assert alone["weather_station_precipitation"] == "KLO"  # none had a value: the first
+    assert alone["precipitation_sum_mm"] is None
+    train_day = pl.read_parquet(processed / "trains" / "2026-11-24.parquet")
+    assert df.select(train_day.columns).equals(train_day)  # every train row once, in order
 
 
 def test_missing_station_weather_is_an_error(processed):

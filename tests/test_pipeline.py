@@ -130,6 +130,25 @@ class TestFetchTrains:
             logging.getLogger("swiss_train_delays.pipeline").removeHandler(handler)
         assert names(report.written) == ["2026-11-01.parquet", "2026-11-02.parquet"]
 
+    @pytest.mark.parametrize(
+        ("options", "expected"),
+        [
+            pytest.param({}, "2026-11-24: downloaded and cleaned (raw file deleted)", id="deleted"),
+            pytest.param(
+                {"keep_raw": True}, "2026-11-24: downloaded to {csv} and cleaned", id="kept"
+            ),
+            pytest.param({"ingest": "none"}, "2026-11-24: downloaded to {csv}", id="not-cleaned"),
+        ],
+    )
+    def test_download_line_says_where_the_raw_file_is(
+        self, train_source, dirs, caplog, options, expected
+    ):
+        caplog.set_level(logging.INFO, logger="swiss_train_delays")  # as cli._setup_logging does
+        fetch_trains(RECENT, RECENT, dirs, **options)
+        csv = dirs.raw / "2026-11-24_istdaten.csv"
+        info = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+        assert info == [expected.format(csv=csv)]
+
     def test_ingest_modes_end_and_none(self, train_source, tmp_path):
         raw = tmp_path / "raw"
         report = pipeline.fetch_trains(RECENT, RECENT, raw, tmp_path / "end", ingest="end")
@@ -156,7 +175,7 @@ class TestFetchTrains:
         assert warning_messages(caplog) == [
             "not available: 2026-11-24: HTTP 403: signed URL expired"
         ]
-        assert f"downloaded {dirs.raw / '2026-11-25_istdaten.csv'}" in caplog.messages  # INFO
+        assert "2026-11-25: downloaded and cleaned (raw file deleted)" in caplog.messages  # INFO
 
     def test_dataset_page_down_still_uses_the_archive(self, train_source, dirs, caplog):
         train_source.page_down = True

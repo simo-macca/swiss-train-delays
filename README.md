@@ -16,7 +16,7 @@ A personal portfolio project in Python 3.14 with Polars, managed with uv.
 | Model | not started |
 | Planned timetable ([GTFS](docs/reference/api/gtfs-realtime.md)), presentation (GitHub Pages) | later |
 
-The pipeline covers every Zurich S-Bahn train since 13.07.2025 (the first day of the current data format) and the hourly weather since 2020 of the weather stations nearest to its stops (28), up to the last run.
+The pipeline covers every Zurich S-Bahn train since 13.07.2025 (the first day of the current data format) and the hourly weather since 2020 of the weather stations nearest to its stops (28, plus 9 as fallbacks for their gaps), up to the last run.
 
 ## How it works
 
@@ -24,7 +24,7 @@ The pipeline covers every Zurich S-Bahn train since 13.07.2025 (the first day of
 flowchart LR
     otd["opentransportdata.swiss<br/>actual train times"] --> trains["clean: Zurich S-Bahn,<br/>UTC times, delay label"]
     meteo["MeteoSwiss<br/>hourly weather"] --> weather["clean: typed,<br/>English names, UTC"]
-    sp["opentransportdata.swiss<br/>service points"] --> near["nearest station<br/>per stop and value"]
+    sp["opentransportdata.swiss<br/>service points"] --> near["nearest station and fallback<br/>per stop and value"]
     trains --> joined["joined: every train stop<br/>+ weather of its hour"]
     near --> joined
     weather --> joined
@@ -32,7 +32,7 @@ flowchart LR
 
 1. **Download** each day of train data (from the monthly archive, or the dataset page for recent days), the place of every stop, and the hourly weather of the stations nearest to the stops.
 2. **Clean** the trains: keep the S-Bahn trains that call at a station in the city of Zürich or at the airport, convert times to UTC, label each confirmed arrival as delayed (3 minutes or more) or not.
-3. **Join** every train stop with the weather of its scheduled hour, each kind of value (rain, temperature, wind, ...) from the nearest station that measures it, ready for analysis in `data/processed/joined/`.
+3. **Join** every train stop with the weather of its scheduled hour, each kind of value (rain, temperature, wind, ...) from the nearest station that measures it (the next nearest for the hours it lacks), ready for analysis in `data/processed/joined/`.
 
 ## Quick start
 

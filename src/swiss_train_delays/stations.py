@@ -1,9 +1,10 @@
-"""Pick the weather station of each stop: the nearest one that measures each kind of value.
+"""Pick the weather stations of each stop: the nearest ones that measure each kind of value.
 
-Output: data/processed/stations/stop_stations.parquet, one row per stop of the train data and
-kind of value (`weather.GROUPS`: precipitation, temperature, pressure, wind, foehn, snow,
-radiation, soil): `stop_id`, `group`, `station` (MeteoSwiss abbreviation, upper case),
-`distance_km` and `height_diff_m` (station minus stop). The weather join reads it through
+Output: data/processed/stations/stop_stations.parquet, one row per stop of the train data, kind
+of value (`weather.GROUPS`: precipitation, temperature, pressure, wind, foehn, snow, radiation,
+soil) and rank: `stop_id`, `group`, `rank` (1 the nearest, 2 the next as its fallback, up to
+STATIONS_PER_GROUP), `station` (MeteoSwiss abbreviation, upper case), `distance_km` and
+`height_diff_m` (station minus stop). The weather join reads it through
 `joined.NearestStation`; `swiss-train-delays download weather` downloads the stations it names.
 
 Inputs:
@@ -26,6 +27,11 @@ How a station is picked for a stop and a group, and why:
    and Uetliberg (854 m) for the stops below them. A stop without a height skips this check.
 3. Of those, the nearest by straight-line distance in LV95 (metres east and north). A stop
    without coordinates gets no station: its rows keep empty weather.
+4. The next nearest of those is kept as a fallback (rank 2): when the nearest station has no
+   value of the group in an hour (an outage), the join takes that hour from the fallback.
+   One fallback per group: it is usually within about 15 km, while a second one would often
+   be 30 km or more away (far more for snow, foehn and soil, which few stations measure), for
+   hours when two neighbouring stations fail together.
 """
 
 import logging
@@ -46,6 +52,7 @@ META_DIR = RAW_DIR / "weather"  # downloaded next to the hourly station files
 META_STATIONS = "ogd-smn_meta_stations.csv"
 META_INVENTORY = "ogd-smn_meta_datainventory.csv"
 MAX_HEIGHT_DIFF_M = 250.0  # station and stop at most this far apart in height (see above)
+STATIONS_PER_GROUP = 2  # the nearest and one fallback (see above)
 META_ENCODING = "windows-1252"  # like the hourly files
 INVENTORY_TIME_FORMAT = "%d.%m.%Y %H:%M"
 DEFAULT_STATION = joined.DEFAULT_STATION  # always downloaded: the single-station join uses it
@@ -93,12 +100,15 @@ def nearest(
     station_list: pl.DataFrame,
     measured: pl.DataFrame,
     max_height_diff_m: float = MAX_HEIGHT_DIFF_M,
+    count: int = STATIONS_PER_GROUP,
 ) -> pl.DataFrame:
     """For each stop (`stop_id`, `lv95_east_m`, `lv95_north_m`, `height_m`) and group, the
-    nearest station that measures the group within the height limit (see the module docstring).
+    `count` nearest stations that measure the group within the height limit, ranked from 1
+    (see the module docstring).
 
-    Stops without coordinates get no rows; a group no station measures within the limit is
-    left out for that stop. Ties in distance go to the station abbreviation first in order.
+    Stops without coordinates get no rows; a group with fewer stations within the limit gets
+    fewer ranks (none if no station measures it). Ties in distance go to the station
+    abbreviation first in order.
     """
     candidates = station_list.join(measured, on="station").select(
         "station",
@@ -120,9 +130,9 @@ def nearest(
         .with_columns(distance_km=distance_m / 1000, height_diff_m=height_diff)
         .filter(pl.col("height_m").is_null() | (height_diff.abs() <= max_height_diff_m))
         .sort("stop_id", "group", "distance_km", "station")
-        .group_by("stop_id", "group", maintain_order=True)
-        .first()
-        .select("stop_id", "group", "station", "distance_km", "height_diff_m")
+        .with_columns(rank=pl.int_range(1, pl.len() + 1, dtype=pl.UInt8).over("stop_id", "group"))
+        .filter(pl.col("rank") <= count)
+        .select("stop_id", "group", "rank", "station", "distance_km", "height_diff_m")
     )
 
 
@@ -160,16 +170,19 @@ def build(
     if unknown:
         logger.warning("no coordinates for %d stops (no weather): %s", len(unknown), unknown)
     picked = nearest(wanted, station_list, measured)
+    first = picked.filter(pl.col("rank") == 1)["station"].unique()
     logger.debug(
-        "%d stops, %d stations: %s",
+        "%d stops, %d nearest stations and %d more as fallbacks: %s",
         stop_ids.height,
-        picked["station"].n_unique(),
+        first.len(),
+        picked["station"].n_unique() - first.len(),
         ", ".join(sorted(picked["station"].unique())),
     )
     return write_parquet(picked, Path(out_dir) / OUT_NAME)
 
 
 def needed(path: str | Path) -> list[str]:
-    """The stations a stop_stations.parquet names, plus DEFAULT_STATION, sorted."""
+    """The stations a stop_stations.parquet names (fallbacks included), plus DEFAULT_STATION,
+    sorted."""
     picked = pl.read_parquet(path)["station"].unique().to_list()
     return sorted({*picked, DEFAULT_STATION})

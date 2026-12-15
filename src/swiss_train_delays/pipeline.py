@@ -241,6 +241,15 @@ def _day_fetcher(raw_dir: Path, daily: dict[date, str]) -> Callable[[date], Path
     return fetch
 
 
+def _downloaded_message(day: date, csv: Path, *, cleaned: bool) -> str:
+    """The INFO line of a downloaded train day: where its raw CSV is, or that it is gone."""
+    if not cleaned:
+        return f"{day}: downloaded to {csv}"
+    if csv.exists():
+        return f"{day}: downloaded to {csv} and cleaned"
+    return f"{day}: downloaded and cleaned (raw file deleted)"
+
+
 def _download_days(
     todo: list[date],
     raw_dir: Path,
@@ -282,8 +291,10 @@ def _download_days(
                         report.missing.append(day.isoformat())
                     else:
                         report.downloaded.append(csv)
-                        logger.info("downloaded %s", csv)
+                        cleaned_before = len(report.written)
                         on_download(csv)
+                        cleaned = len(report.written) > cleaned_before
+                        logger.info("%s", _downloaded_message(day, csv, cleaned=cleaned))
                 for next_day in itertools.islice(queue, 1):
                     running[pool.submit(fetch, next_day)] = next_day
     except BaseException:

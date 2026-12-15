@@ -16,19 +16,24 @@ How a row finds its weather, and why:
    row covers interval_start <= t < interval_end and the intervals are whole hours, so that is
    an equality join on `weather_hour = interval_start`. Rows without any scheduled time
    (clock-change hours) get no hour and no weather.
-2. Its stations: a StationRule adds one station column per kind of value (group), because
-   many stations measure only some of them. NearestStation (option C, the command line's
-   default) gives each stop the nearest station that measures the group
-   (`swiss_train_delays.stations`); SingleStation (option A) gives every row one station for
-   everything, e.g. Zürich / Fluntern. A regional summary (option B) would be another rule.
-3. One left join per group on (its station column, `weather_hour`), adding that group's
-   parameters: every train row stays, exactly once (at most one weather row per station and
-   hour is enforced). `has_weather` says whether the row got any weather value (at least one
-   parameter of any group; an hour a station recorded as all empty counts as no weather for
-   that group). Rows without keep empty weather: rows without a scheduled time (never
-   joinable), hours MeteoSwiss hasn't published yet (after the station's last hour: a later run
-   fills them) and gaps in the station's history (never filled). Each run logs the days with
-   such rows; `summary` counts them.
+2. Its stations: a StationRule gives each row, per kind of value (group), its candidate
+   stations in order (`candidate_column`), because many stations measure only some groups.
+   NearestStation (option C, the command line's default) gives each stop the nearest station
+   that measures the group and the next nearest as a fallback (`swiss_train_delays.stations`);
+   SingleStation (option A) gives every row one station for everything, e.g. Zürich /
+   Fluntern. A regional summary (option B) would be another rule.
+3. Per group, one left join per candidate on (its station, `weather_hour`); the row takes the
+   group's values from the first candidate with any value of the group in that hour, so all
+   values of a group come from one station, and `weather_station_<group>` names it (the first
+   candidate when none has a value). The fallback covers a station's outage; the values of an
+   hour can therefore come from different stations on different rows of one stop. Every train
+   row stays, exactly once (at most one weather row per station and hour is enforced).
+   `has_weather` says whether the row got any weather value (at least one parameter of any
+   group; an hour a station recorded as all empty counts as no weather for that group). Rows
+   without keep empty weather: rows without a scheduled time (never joinable), hours
+   MeteoSwiss hasn't published yet at any candidate (a later run fills them) and hours missing
+   at every candidate (never filled). Each run logs the days with such rows; `summary` counts
+   them.
 
 Days are joined one after another, so memory use stays that of one day. A rerun rebuilds every
 day, because the current-year weather file changes daily, and removes joined days whose train
@@ -67,16 +72,31 @@ class MissingInput(FileNotFoundError):
     station the rule needs). Raised before anything is written."""
 
 
+CANDIDATE_COLUMN = "_station_{}_{}"  # group, rank: also built in NearestStation.assign
+
+
+def candidate_column(group: str, rank: int) -> str:
+    """The temporary column with a row's rank-th candidate station for group (1: first choice)."""
+    return CANDIDATE_COLUMN.format(group, rank)
+
+
 class StationRule(Protocol):
-    """Which weather station each train row takes each group of its weather from."""
+    """Which weather stations each train row may take each group of its weather from, in
+    order: the join takes each hour from the first one with a value."""
 
     @property
     def stations(self) -> list[str]:
         """The stations whose hourly weather the rule needs (MeteoSwiss abbreviations)."""
         ...
 
+    @property
+    def depth(self) -> int:
+        """How many candidates per group the rule gives (1: no fallback)."""
+        ...
+
     def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
-        """The rows with every column of STATION_COLUMNS added (null: no station)."""
+        """The rows with `candidate_column(group, rank)` added for every group and rank from 1
+        to depth (null: no station)."""
         ...
 
 
@@ -90,40 +110,46 @@ class SingleStation:
     def stations(self) -> list[str]:
         return [self.station.upper()]
 
+    @property
+    def depth(self) -> int:
+        return 1
+
     def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
-        return rows.with_columns(pl.lit(self.station.upper()).alias(c) for c in STATION_COLUMNS)
+        return rows.with_columns(
+            pl.lit(self.station.upper()).alias(candidate_column(g, 1)) for g in weather.GROUPS
+        )
 
 
 @dataclass(frozen=True)
 class NearestStation:
-    """Option C: each stop takes each group from the station `stations.build` picked for it
-    (one row per `stop_id` and `group` with its `station`). A stop or group without a pick
-    gets no station, so empty weather."""
+    """Option C: each stop takes each group from the stations `stations.build` picked for it,
+    nearest first (one row per `stop_id`, `group` and `rank` with its `station`). A stop or
+    group without a pick gets no station, so empty weather."""
 
     picked: pl.DataFrame
 
     @classmethod
     def from_file(cls, path: str | Path) -> NearestStation:
         """The picks of a stop_stations.parquet (`swiss_train_delays.stations`)."""
-        return cls(pl.read_parquet(path).select("stop_id", "group", "station"))
+        return cls(pl.read_parquet(path).select("stop_id", "group", "rank", "station"))
 
     @property
     def stations(self) -> list[str]:
         return sorted(self.picked["station"].unique())
 
+    @property
+    def depth(self) -> int:
+        return max(self.picked["rank"].cast(pl.Int64).to_list(), default=1)
+
     def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
-        wide = (
-            self.picked.pivot(on="group", index="stop_id", values="station")
-            .lazy()
-            .select(
-                "stop_id",
-                *[
-                    (pl.col(g) if g in self.picked["group"] else pl.lit(None, pl.String)).alias(
-                        f"weather_station_{g}"
-                    )
-                    for g in weather.GROUPS
-                ],
-            )
+        named = self.picked.with_columns(
+            pl.format(CANDIDATE_COLUMN, "group", "rank").alias("candidate")
+        )
+        wide = named.pivot(on="candidate", index="stop_id", values="station")
+        columns = [candidate_column(g, r) for g in weather.GROUPS for r in range(1, self.depth + 1)]
+        missing = pl.lit(None, pl.String)
+        wide = wide.lazy().select(
+            "stop_id", *[pl.col(c) if c in wide.columns else missing.alias(c) for c in columns]
         )
         return rows.join(wide, on="stop_id", how="left", validate="m:1", maintain_order="left")
 
@@ -208,15 +234,18 @@ def join_day(
     rows = rule.assign(pl.scan_parquet(trains_path)).with_columns(train_hour())
     if available is None:
         available = stations_in(hourly)
+    ranks = range(1, rule.depth + 1)
+    candidates = [candidate_column(g, r) for g in weather.GROUPS for r in ranks]
     assigned = (
-        rows.select(pl.concat_list(STATION_COLUMNS).explode().drop_nulls().unique())
+        rows.select(pl.concat_list(candidates).explode().drop_nulls().unique())
         .collect()
         .to_series()
     )
     if error := stations_without_weather(set(assigned), available, weather_dir):
         raise ValueError(f"the station rule gave rows a station without weather: {error}")
     # Only the day's hours and stations: each group joins the weather again, and the weather of
-    # every station and year is far larger than one day (519 days: 21 s instead of 3 min)
+    # every station and year is far larger than one day (519 days before the fallback: 21 s
+    # instead of 3 min)
     first, last = (
         rows.select(
             pl.col("weather_hour").min().alias("first"), pl.col("weather_hour").max().alias("last")
@@ -229,22 +258,47 @@ def join_day(
         pl.col("weather_station").is_in(assigned.to_list()),
     )
     for group in weather.GROUPS:
-        columns = weather.group_columns(group)
+        rows = _join_group(rows, hourly, group, ranks)
+    has_any = pl.any_horizontal(f"_has_{group}" for group in weather.GROUPS).fill_null(False)
+    return rows.with_columns(has_weather=has_any).select(*train_columns, *ADDED_COLUMNS)
+
+
+def _join_group(rows: pl.LazyFrame, hourly: pl.LazyFrame, group: str, ranks: range) -> pl.LazyFrame:
+    """Add group's values to rows: each candidate's hour joined under a suffix, then the values
+    of the first candidate that has any (see the module docstring, item 3)."""
+    columns = weather.group_columns(group)
+    for rank in ranks:
         values = hourly.select(
-            pl.col("weather_station").alias(f"weather_station_{group}"),
+            pl.col("weather_station").alias(candidate_column(group, rank)),
             "weather_hour",
-            pl.any_horizontal(pl.col(columns).is_not_null()).alias(f"_has_{group}"),
-            *columns,
+            pl.any_horizontal(pl.col(columns).is_not_null()).alias(f"_has_{group}_{rank}"),
+            *[pl.col(c).alias(f"{c}__{rank}") for c in columns],
         )
         rows = rows.join(
             values,
-            on=[f"weather_station_{group}", "weather_hour"],
+            on=[candidate_column(group, rank), "weather_hour"],
             how="left",
             validate="m:1",
             maintain_order="left",
         )
-    has_any = pl.any_horizontal(f"_has_{group}" for group in weather.GROUPS).fill_null(False)
-    return rows.with_columns(has_weather=has_any).select(*train_columns, *ADDED_COLUMNS)
+    has = [pl.col(f"_has_{group}_{rank}").fill_null(False) for rank in ranks]
+    stations = [pl.col(candidate_column(group, r)) for r in ranks]
+    return rows.with_columns(
+        # no candidate with a value: still name the first, so the cause can be logged
+        _first_with_values(has, stations, stations[0]).alias(f"weather_station_{group}"),
+        pl.any_horizontal(has).alias(f"_has_{group}"),
+        *[_first_with_values(has, [pl.col(f"{c}__{r}") for r in ranks]).alias(c) for c in columns],
+    )
+
+
+def _first_with_values(
+    has: list[pl.Expr], values: list[pl.Expr], otherwise: pl.Expr | None = None
+) -> pl.Expr:
+    """values[i] of the first i whose has[i] is true, else otherwise (null if not given)."""
+    chosen = pl.when(has[0]).then(values[0])
+    for flag, value in zip(has[1:], values[1:], strict=True):
+        chosen = chosen.when(flag).then(value)
+    return chosen.otherwise(pl.lit(None) if otherwise is None else otherwise)
 
 
 def join_all(
@@ -288,7 +342,9 @@ def _last_hours(hourly: pl.LazyFrame) -> pl.LazyFrame:
 def _log_days_without_weather(paths: list[Path], last_hours: pl.LazyFrame) -> None:
     """Log each day with rows that have a scheduled time but no weather, by cause: an hour after
     the last published hour of the row's precipitation station (a later run fills it), a gap in
-    that station's history (never filled), or a row the station rule gave no such station."""
+    that station's history (never filled), or a row the station rule gave no such station.
+    Only the first candidate is looked at: a gap there whose fallback hasn't published the hour
+    yet is logged as a gap, although a later run may fill it from the fallback."""
     no_weather = pl.col("weather_hour").is_not_null() & ~pl.col("has_weather")
     has_station = pl.col("weather_station").is_not_null()
     after_last = pl.col("_last").is_null() | (pl.col("weather_hour") > pl.col("_last"))

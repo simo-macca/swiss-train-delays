@@ -403,13 +403,15 @@ def test_unexpected_error_in_the_automatic_join_stops_the_command(
     assert isinstance(result.exception, FileNotFoundError)
 
 
-def test_download_prints_the_summary_and_logs_the_written_files(fake_pipeline, tmp_path, caplog):
+def test_download_prints_the_summary_without_repeating_the_written_files(
+    fake_pipeline, tmp_path, caplog
+):
     cleaned = trains.ingest(TRAINS_SAMPLE, tmp_path / "out")  # a real cleaned file to summarise
     fake_pipeline.reports["fetch_trains"] = pipeline.Report(written=[cleaned])
     result = run("-v", "download", "trains", "--from", "2026-11-24", "--to", "2026-11-24")
     assert result.exit_code == 0, result.output
-    assert f"wrote {cleaned}" in debug_messages(caplog)
-    assert "wrote" not in result.stdout
+    # the pipeline logged each file as it cleaned it: no second "wrote" line per file
+    assert not [m for m in debug_messages(caplog) if m.startswith("wrote ")]
     assert "share_delayed" in result.output
     assert "trains_sample.parquet" in result.output
     assert "trains: 0 downloaded, 1 cleaned" in result.output
@@ -489,3 +491,29 @@ def test_second_run_on_the_same_folder_stops(fake_pipeline, tmp_path):
         result = run("trains", "--all", "--raw-dir", raw)  # cleaning is locked too
         assert result.exit_code == 2
         assert "already working" in result.output
+
+
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [
+        pytest.param(18.4, "18 s", id="seconds"),
+        pytest.param(59.6, "1 min 0 s", id="rounds-up-to-a-minute"),
+        pytest.param(403, "6 min 43 s", id="minutes"),
+        pytest.param(3900, "1 h 05 min", id="hours"),
+    ],
+)
+def test_run_length_is_written_for_people(seconds, expected):
+    assert cli._duration(seconds) == expected
+
+
+def test_a_command_that_ends_well_logs_how_long_it_took(raw_dir, tmp_path, caplog):
+    csv = raw_dir / "weather" / "ogd-smn_sma_h_recent.csv"
+    result = run("weather", csv, "--out-dir", tmp_path / "processed", "--no-join")
+    assert result.exit_code == 0, result.output
+    assert re.fullmatch(r"done in \d+ s", caplog.messages[-1])
+
+
+def test_a_command_that_fails_logs_no_run_length(tmp_path, caplog):
+    result = run("weather", "--all", "--raw-dir", tmp_path / "empty")
+    assert result.exit_code == 2
+    assert not [m for m in caplog.messages if m.startswith("done in")]

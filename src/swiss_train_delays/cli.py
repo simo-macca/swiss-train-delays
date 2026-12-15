@@ -32,6 +32,7 @@ from contextlib import ExitStack, contextmanager
 from datetime import datetime, time, timedelta
 from enum import StrEnum
 from pathlib import Path
+from time import perf_counter
 from typing import Annotated, NoReturn
 
 import httpx
@@ -152,6 +153,7 @@ def _one_run_at_a_time(raw_dir: Path) -> Iterator[None]:
     """Hold the lock on the data folder for the whole command, or stop with a clear message.
 
     Only taking the lock is guarded here; errors of the command itself pass through unchanged.
+    A command that ends without an error logs how long it took (INFO, e.g. `done in 6 min 43 s`).
     """
     with ExitStack() as stack:
         try:
@@ -160,7 +162,21 @@ def _one_run_at_a_time(raw_dir: Path) -> Iterator[None]:
             _fail(str(e))
         except OSError as e:  # e.g. the lock file can't be created in a read-only folder
             _fail(f"can't lock {raw_dir}: {e}")
+        start = perf_counter()
         yield
+        logger.info("done in %s", _duration(perf_counter() - start))  # only if nothing failed
+
+
+def _duration(seconds: float) -> str:
+    """A run's length for people: `18 s`, `6 min 43 s`, `1 h 05 min`."""
+    total = round(seconds)
+    if total < 60:
+        return f"{total} s"
+    minutes, secs = divmod(total, 60)
+    if minutes < 60:
+        return f"{minutes} min {secs} s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes:02d} min"
 
 
 def _clean(
@@ -417,8 +433,8 @@ def _check_station(station: str) -> None:
 
 def _print_report(name: str, report: pipeline.Report) -> None:
     """The summary table and one count line, e.g.
-    `trains: 3 downloaded, 3 cleaned, 0 already there, 1 not available (2026-11-24)`."""
-    _log_written(report.written)
+    `trains: 3 downloaded, 3 cleaned, 0 already there, 1 not available (2026-11-24)`. The files
+    written aren't logged again here: the pipeline logged each one as it cleaned it."""
     if report.written:
         print_table(DATASETS[name].summary(report.written), DATASETS[name].SUMMARY_CHECKS)
     missing = f" ({', '.join(report.missing)})" if report.missing else ""

@@ -33,8 +33,8 @@ def build(inputs) -> pl.DataFrame:
     return pl.read_parquet(path)
 
 
-def pick(df: pl.DataFrame, stop_id: int, group: str) -> str | None:
-    row = df.filter(pl.col("stop_id") == stop_id, pl.col("group") == group)
+def pick(df: pl.DataFrame, stop_id: int, group: str, rank: int = 1) -> str | None:
+    row = df.filter(pl.col("stop_id") == stop_id, pl.col("group") == group, pl.col("rank") == rank)
     return row["station"].item() if row.height else None
 
 
@@ -67,6 +67,14 @@ def test_each_stop_gets_the_nearest_station_for_each_group(inputs):
     assert pick(df, AIRPORT, "foehn") == "SMA"  # only SMA has a foehn index
 
 
+def test_the_next_nearest_station_is_the_fallback(inputs):
+    df = build(inputs)
+    assert pick(df, HB, "precipitation", rank=2) == "KLO"
+    assert pick(df, AIRPORT, "precipitation", rank=2) == "SMA"
+    assert pick(df, AIRPORT, "foehn", rank=2) is None  # only one station has a foehn index
+    assert df["rank"].max() == stations.STATIONS_PER_GROUP
+
+
 def test_hilltop_station_too_far_above_the_stop_is_left_out(inputs):
     df = build(inputs)
     # Uetliberg (854 m) is the nearest radiation station to Zürich Wiedikon (405 m)
@@ -78,7 +86,10 @@ def test_hilltop_station_too_far_above_the_stop_is_left_out(inputs):
 
 
 def test_distance_and_height_difference_are_kept(inputs):
-    row = build(inputs).filter(pl.col("stop_id") == HB, pl.col("group") == "precipitation")
+    df = build(inputs)
+    row = df.filter(
+        pl.col("stop_id") == HB, pl.col("group") == "precipitation", pl.col("rank") == 1
+    )
     assert row["distance_km"].item() == pytest.approx(2.06, abs=0.01)
     assert row["height_diff_m"].item() == pytest.approx(604.0 - 407.7)
 
@@ -107,7 +118,7 @@ def test_height_limit(stop_height, limit, expected):
     )
     measured = pl.DataFrame({"station": ["HIGH", "LOW"], "group": ["snow", "snow"]})
     picked = stations.nearest(stop_points, station_list, measured, max_height_diff_m=limit)
-    assert picked["station"].item() == expected
+    assert picked.filter(pl.col("rank") == 1)["station"].item() == expected
 
 
 def test_stop_without_coordinates_gets_no_station_and_a_warning(inputs, caplog):

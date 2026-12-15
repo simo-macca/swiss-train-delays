@@ -2,6 +2,22 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-15: an hour a station lacks comes from the next nearest (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-an-hour-a-station-lacks-comes-from-the-next-nearest).
+
+- `stations.nearest(..., count=STATIONS_PER_GROUP)` keeps the 2 nearest valid stations per stop and group; `stop_stations.parquet` gains `rank` (UInt8, 1 nearest, 2 fallback); `stations.needed` downloads both. 37 stations on 2026-12-15 (28 nearest, 9 only as fallbacks); the fallback's distance over all stop and group rows: median 13.9 km, mean 16.0 km (nearest: 7.9 and 9.2). A third station would add 8 more, up to 31-34 km away for most groups, 48 km for snow, 79 km for foehn and 123 km for soil.
+- `joined.StationRule` now gives candidates: `depth` and `assign` adding `candidate_column(group, rank)` (`_station_<group>_<rank>`); `SingleStation` has depth 1. `join_day` joins each group once per candidate (columns suffixed `__<rank>`) and takes the group's values from the first candidate with any value of the group in that hour (`_first_with_values`); `weather_station_<group>` names the station used, or the first candidate when none has a value (so `_log_days_without_weather` still tells waiting from gap, by the first candidate only). The candidate column pattern is `joined.CANDIDATE_COLUMN`.
+- Join of 520 days: about 27 s (21 s before, without the fallback joins). Rows filled from the fallback: precipitation 141, temperature 63, pressure 1,205, wind 12,221, foehn 22,945, snow 36,598, radiation 7,972, soil 4,624 (of 11,728,692).
+
+## 2026-12-15: quieter debug log and the run time at the end (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-quieter-debug-log-and-the-run-time-at-the-end).
+
+- `cli._print_report` no longer calls `_log_written` (downloads: `pipeline._timed` already logs `cleaned <csv> -> <parquet>`); `_clean` and `join` still do.
+- A downloaded train day logs `pipeline._downloaded_message`: `<day>: downloaded and cleaned (raw file deleted)`, `<day>: downloaded to <csv> and cleaned` (`--keep-raw`) or `<day>: downloaded to <csv>` (not cleaned yet). Weather, stops and metadata keep `downloaded <path>` (their raw files stay).
+- `cli._one_run_at_a_time` logs `done in <cli._duration>` at INFO after a command that raised nothing (`18 s`, `6 min 43 s`, `1 h 05 min`), when the lock is released: after the summary of `download` and the clean commands, before the summary of `join`.
+
 ## 2026-12-15: Docker and hosting wait until there is a model (user)
 
 [Why](../../personal/NOTES.md#2026-12-15-docker-and-hosting-wait-until-there-is-a-model).
