@@ -3,8 +3,9 @@
 # other. The packages those depend on are refreshed by hand now and then (uv lock --upgrade).
 # Security updates are separate (a repository setting on GitHub) and come as soon as they exist.
 #
-# Not covered: the build backend (see ignore below) and the hooks in .pre-commit-config.yaml. When ruff changes in uv.lock, set the same
-# version (rev) for ruff-pre-commit there, in the same pull request.
+# Not covered: the build backend (see ignore below) and the hooks in .pre-commit-config.yaml.
+# When ruff changes in uv.lock, set the same version (rev) for ruff-pre-commit there, in the
+# same pull request.
 version: 2
 updates:
   - package-ecosystem: uv

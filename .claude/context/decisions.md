@@ -6,10 +6,10 @@ Newest first. The why of each decision is in [`personal/NOTES.md`](../../persona
 
 [Why](../../personal/NOTES.md#2026-12-22-dependabot-monthly-and-grouped).
 
-- `.github/dependabot.yml`: ecosystems `uv` and `github-actions`, monthly, one group each (`patterns: ["*"]`), commit prefix `chore`; `versioning-strategy: increase-if-necessary` for `uv`, meant to keep the lower bounds in `pyproject.toml` (the first run's log shows `widen_ranges` instead, without a changed requirement: check the first pull request). Pre-commit hooks not included.
+- `.github/dependabot.yml`: ecosystems `uv` and `github-actions`, monthly, one group each (`patterns: ["*"]`), commit prefix `chore`; `versioning-strategy: increase-if-necessary` for `uv`, meant to keep the lower bounds in `pyproject.toml` (the log names the strategy `widen_ranges`; the first pull request changed only `uv.lock`). Pre-commit hooks not included.
 - Repository settings: Dependabot alerts and security updates switched on.
 - `uv-build` is ignored: the first run (2026-12-22) had updates for typer and ruff, but skipped the whole group with "Previous version was not provided for: 'uv-build'" (the build backend isn't in `uv.lock`).
-- GitHub's reference lists uv up to v0.11 (read 2026-12-22), CI and local use 0.13.12: `uv sync --locked` in CI shows whether the updated `uv.lock` is accepted.
+- GitHub's reference lists uv up to v0.11 (read 2026-12-22), CI and local use 0.13.12: the `uv.lock` of the first pull request was accepted by `uv sync --locked` in CI.
 
 ## 2026-12-22: one clean notebook published, with a docs page (user)
 
