@@ -1,6 +1,6 @@
 # swiss-train-delays
 
-Personal portfolio project: predict train delays in the Zurich S-Bahn area from Swiss open data (opentransportdata.swiss actual data "IstDaten" plus MeteoSwiss weather). Python 3.14, Polars and DuckDB, managed with uv (versions: see `pyproject.toml`). Current stage: the data pipeline is done (download and clean of trains, stops and weather, full history since 2025-07-13) and every train row is joined with the weather of its hour from the stations nearest to its stop (`personal/ROADMAP.md` step 4, nearest stations added in step 5); now exploring with the real volume (step 5); no model, database or dashboard yet.
+Personal portfolio project: predict train delays in the Zurich S-Bahn area from Swiss open data (opentransportdata.swiss actual data "IstDaten" plus MeteoSwiss weather). Python 3.14, Polars and DuckDB, managed with uv (versions: see `pyproject.toml`). Current stage: the data pipeline is done (download and clean of trains, stops and weather, full history since 2025-07-13) and every train row is joined with the weather of its hour from the stations nearest to its stop (`personal/ROADMAP.md` step 4, nearest stations added in step 5); the exploration and the simple baselines are done (step 5, findings in `docs/analysis/`); next is defining the prediction problem (step 6, a discussion before any code); no model, database or dashboard yet.
 
 - Architecture and folder map: `.claude/context/overview.md`
 - Decisions and why, open questions, answers to my questions: `personal/NOTES.md` (newest first, with an index)

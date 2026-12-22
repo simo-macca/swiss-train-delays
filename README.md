@@ -12,7 +12,8 @@ A personal portfolio project in Python 3.14 with Polars, managed with uv.
 | --- | --- |
 | Setup: uv, ruff, pyright, pytest, pre-commit, poe tasks, CI | done |
 | Data pipeline: download, clean (region, time zone and label rules) and join trains and weather | done |
-| Explore the data, define the prediction problem | in progress |
+| Explore the data, simple baselines ([findings](docs/analysis/what-makes-trains-late.md)) | done |
+| Define the prediction problem | next |
 | Model | not started |
 | Planned timetable ([GTFS](docs/reference/api/gtfs-realtime.md)), presentation (GitHub Pages) | later |
 
