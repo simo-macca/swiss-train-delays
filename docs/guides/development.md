@@ -53,6 +53,21 @@ Each one on its own: `uv run ruff check .`, `uv run ruff format --check .`, `uv 
 - **pyright** checks the types of `src/` and `tests/` in standard mode, and also wants the type arguments of every generic (`dict[str, Any]`, never a bare `dict`).
 - **pytest** runs strict: a misspelt marker or option is an error, and every warning fails the test that raised it.
 
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) opens at most two pull requests a month: one for the Python packages named in `pyproject.toml` (it changes `uv.lock`, and `pyproject.toml` only when a version range must change) and one for the GitHub Actions. Security fixes come separately, as soon as they exist. Nothing is merged automatically.
+
+Before merging:
+
+- **Ruff:** if its version changed in `uv.lock`, set the same version for `ruff-pre-commit` in `.pre-commit-config.yaml`, in the same pull request.
+- **Notebook packages** (Altair, Jupyter, vl-convert): CI doesn't install them, so run `notebooks/delays_explained.ipynb` once locally.
+
+Not covered, update by hand now and then:
+
+- **Indirect packages** (the ones your packages depend on): `uv lock --upgrade`; security fixes do cover them.
+- **Pre-commit hooks:** `uv run pre-commit autoupdate`, keeping the ruff hook on the version in `uv.lock`.
+- **The uv version in CI:** `version` of the `setup-uv` step in `.github/workflows/ci.yml`, the same as locally.
+
 ## Tests and coverage
 
 ```bash

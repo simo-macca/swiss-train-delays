@@ -1,0 +1,30 @@
+# Dependabot: one pull request a month for the Python packages named in pyproject.toml, one for
+# the GitHub Actions. Nothing is merged automatically; CI runs on each pull request like on any
+# other. The packages those depend on are refreshed by hand now and then (uv lock --upgrade).
+# Security updates are separate (a repository setting on GitHub) and come as soon as they exist.
+#
+# Not covered: the hooks in .pre-commit-config.yaml. When ruff changes in uv.lock, set the same
+# version (rev) for ruff-pre-commit there, in the same pull request.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    # pyproject.toml holds lower bounds only, so usually just uv.lock changes
+    versioning-strategy: increase-if-necessary
+    groups:
+      python:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
