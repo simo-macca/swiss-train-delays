@@ -14,7 +14,7 @@ How to work on this project the common Python way: dependencies, the environment
 ## Dependencies and environment
 
 - `[project] dependencies` and `[dependency-groups]` hold lower bounds only; exact versions live in `uv.lock`, committed with the change that caused them (the build backend in `[build-system]` keeps its range).
-- A dependency change must not upgrade unrelated packages: check the `uv.lock` diff; if uv upgraded something else, restore `uv.lock` from `HEAD` and run `uv lock` again (it keeps locked versions). Upgrades (`uv lock --upgrade` for everything, or the monthly Dependabot pull request, which covers only the packages named in `pyproject.toml`) are a change of their own, with the tests run; a new ruff version in `uv.lock` also goes into the `rev` of `ruff-pre-commit` in `.pre-commit-config.yaml`, in the same change.
+- A dependency change must not upgrade unrelated packages: check the `uv.lock` diff; if uv upgraded something else, restore `uv.lock` from `HEAD` and run `uv lock` again (it keeps locked versions). Upgrades (`uv lock --upgrade` for everything, or the monthly Dependabot pull request, which covers only the packages named in `pyproject.toml`, without the build backend) are a change of their own, with the tests run; a new ruff version in `uv.lock` also goes into the `rev` of `ruff-pre-commit` in `.pre-commit-config.yaml`, in the same change.
 - A new tool setting goes into `pyproject.toml` (`[tool.<name>]`), not a separate config file, unless the tool can't read it there (pre-commit, markdownlint).
 - `uv run` syncs the default groups again: a group left out in CI goes in the job's `UV_NO_GROUP`, not only on `uv sync`.
 

@@ -3,7 +3,7 @@
 # other. The packages those depend on are refreshed by hand now and then (uv lock --upgrade).
 # Security updates are separate (a repository setting on GitHub) and come as soon as they exist.
 #
-# Not covered: the hooks in .pre-commit-config.yaml. When ruff changes in uv.lock, set the same
+# Not covered: the build backend (see ignore below) and the hooks in .pre-commit-config.yaml. When ruff changes in uv.lock, set the same
 # version (rev) for ruff-pre-commit there, in the same pull request.
 version: 2
 updates:
@@ -13,6 +13,10 @@ updates:
       interval: monthly
     # pyproject.toml holds lower bounds only, so usually just uv.lock changes
     versioning-strategy: increase-if-necessary
+    # The build backend isn't in uv.lock, so Dependabot finds no previous version for it and
+    # drops the whole group; its range in pyproject.toml is changed by hand
+    ignore:
+      - dependency-name: uv-build
     groups:
       python:
         patterns: ["*"]
