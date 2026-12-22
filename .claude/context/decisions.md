@@ -2,6 +2,37 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-22: one clean notebook published, with a docs page (user)
+
+[Why](../../personal/NOTES.md#2026-12-22-one-clean-notebook-published-with-a-docs-page).
+
+- `notebooks/delays_explained.ipynb` (saved with its outputs; charts as PNG through `alt.renderers.enable("png")`, since GitHub doesn't draw Altair charts) and `docs/analysis/what-makes-trains-late.md`, whose pictures the notebook writes to `docs/analysis/figures/`.
+- `.gitignore`: `/notebooks/*` with the exception `!/notebooks/delays_explained.ipynb` (git can't re-include a file of an ignored folder, so the folder itself is no longer ignored). The notebook is checked by ruff like any Python file, also in CI, and must stay under the 500 KB of `check-added-large-files`. CI doesn't run it (no data there).
+
+## 2026-12-22: simple baselines, the scores a model has to beat
+
+[Why](../../personal/NOTES.md#2026-12-22-simple-baselines-the-scores-a-model-has-to-beat).
+
+- Notebook 08 (local, `notebooks/08_baselines.ipynb`): past late shares per group, learned on `operating_day` before 2026-09-01 (415 days), tested from then to 2026-12-21 (112 days, 5.47% late). Groups under 1,000 rows or 30 days fall back to line and hour, line, overall; lines "S" and "SN" use the overall share; reduced-service rows kept.
+- PR-AUC / late share in the top 5% / Brier skill: overall 0.055 / 5.5% / 0; line and hour 0.117 / 16.7% / 2.6%; line, hour and day type 0.137 / 19.2% / 3.8%; line, stop and part of day 0.126 / 17.5% / 3.2%; line, hour and rain of the hour 0.140 / 19.9% / 3.7%; delay 10 stops before 0.159 / 21.6% / 5.1%; 5 stops before 0.335 / 39.6% / 19.0%; 1 stop before 0.699 / 75.0% / 55.3%. Without reduced service almost the same (at most 0.003 more PR-AUC).
+- PR-AUC is computed from the counts per risk value (ties as one step), without scikit-learn. Chart `notebooks/figures/baselines.png`.
+
+## 2026-12-22: bad days, the whole network, in autumn and in bad weather
+
+[Why](../../personal/NOTES.md#2026-12-22-bad-days-the-whole-network-in-autumn-and-in-bad-weather).
+
+- Notebook 07 (local, `notebooks/07_bad_days.ipynb`): bad day = the 10% of days without reduced service with the highest late share (51 of 512, from 8.4%). A line is hit from twice its usual late share for the day type (at least 100 arrivals that day); a day is network-wide when at least half of the lines are hit. Weather of the day at SMA from `joined.hourly_weather`, by Zurich calendar day.
+- Charts `notebooks/figures/bad_days_by_hour.png` and `bad_days_calendar.png`.
+
+## 2026-12-22: where delays start and how they spread
+
+[Why](../../personal/NOTES.md#2026-12-22-where-delays-start-and-how-they-spread).
+
+- Notebook 06 (local, `notebooks/06_delay_propagation.ipynb`), read on 2026-12-22, 512 days without reduced service. A section is two consecutive stops of a journey, without cancelled rows, pass-throughs, clock-change and implausible times. Delay before = `arr_delay_min` at the previous stop, or the departure delay (`dep_actual` - `dep_scheduled`, `dep_status` REAL) at a first stop. New delay: under 3 min before, 3 or more on arrival. Jump: 2 min or more lost, an early train before counted as on time.
+- Train ahead: previous row by `arr_scheduled` on the same section, any line. Seen against expected new delays within `operating_day` and Zurich hour, the expectation scaled by the section's usual risk (hour and day type); 1,000 day resamples; placebo with the train behind.
+- Turnaround: `circulation_id` is empty in every row, so an arrival at a line's last stop is paired with the line's next departure there, 2 to 60 min later (`join_asof`); placebo with the departure before.
+- Charts in `notebooks/figures/`: `delay_origin_sections.png`, `delay_lasting.png`, `delay_from_train_ahead.png`, `delay_turnaround.png`.
+
 ## 2026-12-22: each phase of a run logged before it starts (user)
 
 [Why](../../personal/NOTES.md#2026-12-22-each-phase-of-a-run-logged-before-it-starts).

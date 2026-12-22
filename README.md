@@ -18,6 +18,10 @@ A personal portfolio project in Python 3.14 with Polars, managed with uv.
 
 The pipeline covers every Zurich S-Bahn train since 13.07.2025 (the first day of the current data format) and the hourly weather since 2020 of the weather stations nearest to its stops (28, plus 9 as fallbacks for their gaps), up to the last run.
 
+## First findings
+
+Before any model: trains are late in the rush hours and about twice as often in rain, 10% of the line sections (with 23% of the trains) start half of the delays, and a late train usually stays late for a while. Charts, method and limits: [what makes Zurich S-Bahn trains late?](docs/analysis/what-makes-trains-late.md)
+
 ## How it works
 
 ```mermaid

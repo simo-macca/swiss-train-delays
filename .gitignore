@@ -326,8 +326,10 @@ cython_debug/
 .claude/settings.local.json
 CLAUDE.local.md
 
-# Exploration notebooks are personal scratch work, kept locally only
-/notebooks/
+# Exploration notebooks are personal scratch work, kept locally only; one cleaned-up notebook is
+# published
+/notebooks/*
+!/notebooks/delays_explained.ipynb
 
 # Personal files (notes, roadmap, guides): local only, never committed
 /personal/

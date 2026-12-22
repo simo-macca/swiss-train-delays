@@ -1,6 +1,14 @@
 # Documentation
 
-Two kinds of pages: guides to this project, and reference notes on the data it uses.
+Three kinds of pages: what the data shows, guides to this project, and reference notes on the data it uses.
+
+## Analysis
+
+What the data shows, with charts.
+
+| Page | What it covers |
+| --- | --- |
+| [What makes Zurich S-Bahn trains late?](analysis/what-makes-trains-late.md) | when and where trains are late, how long delays last, the scores of simple prediction rules |
 
 ## Guides
 
