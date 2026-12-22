@@ -2,11 +2,165 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-22: one clean notebook published, with a docs page (user)
+
+[Why](../../personal/NOTES.md#2026-12-22-one-clean-notebook-published-with-a-docs-page).
+
+- `notebooks/delays_explained.ipynb` (saved with its outputs; charts as PNG through `alt.renderers.enable("png")`, since GitHub doesn't draw Altair charts) and `docs/analysis/what-makes-trains-late.md`, whose pictures the notebook writes to `docs/analysis/figures/`.
+- `.gitignore`: `/notebooks/*` with the exception `!/notebooks/delays_explained.ipynb` (git can't re-include a file of an ignored folder, so the folder itself is no longer ignored). The notebook is checked by ruff like any Python file, also in CI, and must stay under the 500 KB of `check-added-large-files`. CI doesn't run it (no data there).
+
+## 2026-12-22: simple baselines, the scores a model has to beat
+
+[Why](../../personal/NOTES.md#2026-12-22-simple-baselines-the-scores-a-model-has-to-beat).
+
+- Notebook 08 (local, `notebooks/08_baselines.ipynb`): past late shares per group, learned on `operating_day` before 2026-09-01 (415 days), tested from then to 2026-12-21 (112 days, 5.47% late). Groups under 1,000 rows or 30 days fall back to line and hour, line, overall; lines "S" and "SN" use the overall share; reduced-service rows kept.
+- PR-AUC / late share in the top 5% / Brier skill: overall 0.055 / 5.5% / 0; line and hour 0.117 / 16.7% / 2.6%; line, hour and day type 0.137 / 19.2% / 3.8%; line, stop and part of day 0.126 / 17.5% / 3.2%; line, hour and rain of the hour 0.140 / 19.9% / 3.7%; delay 10 stops before 0.159 / 21.6% / 5.1%; 5 stops before 0.335 / 39.6% / 19.0%; 1 stop before 0.699 / 75.0% / 55.3%. Without reduced service almost the same (at most 0.003 more PR-AUC).
+- PR-AUC is computed from the counts per risk value (ties as one step), without scikit-learn. Chart `notebooks/figures/baselines.png`.
+
+## 2026-12-22: bad days, the whole network, in autumn and in bad weather
+
+[Why](../../personal/NOTES.md#2026-12-22-bad-days-the-whole-network-in-autumn-and-in-bad-weather).
+
+- Notebook 07 (local, `notebooks/07_bad_days.ipynb`): bad day = the 10% of days without reduced service with the highest late share (51 of 512, from 8.4%). A line is hit from twice its usual late share for the day type (at least 100 arrivals that day); a day is network-wide when at least half of the lines are hit. Weather of the day at SMA from `joined.hourly_weather`, by Zurich calendar day.
+- Charts `notebooks/figures/bad_days_by_hour.png` and `bad_days_calendar.png`.
+
+## 2026-12-22: where delays start and how they spread
+
+[Why](../../personal/NOTES.md#2026-12-22-where-delays-start-and-how-they-spread).
+
+- Notebook 06 (local, `notebooks/06_delay_propagation.ipynb`), read on 2026-12-22, 512 days without reduced service. A section is two consecutive stops of a journey, without cancelled rows, pass-throughs, clock-change and implausible times. Delay before = `arr_delay_min` at the previous stop, or the departure delay (`dep_actual` - `dep_scheduled`, `dep_status` REAL) at a first stop. New delay: under 3 min before, 3 or more on arrival. Jump: 2 min or more lost, an early train before counted as on time.
+- Train ahead: previous row by `arr_scheduled` on the same section, any line. Seen against expected new delays within `operating_day` and Zurich hour, the expectation scaled by the section's usual risk (hour and day type); 1,000 day resamples; placebo with the train behind.
+- Turnaround: `circulation_id` is empty in every row, so an arrival at a line's last stop is paired with the line's next departure there, 2 to 60 min later (`join_asof`); placebo with the departure before.
+- Charts in `notebooks/figures/`: `delay_origin_sections.png`, `delay_lasting.png`, `delay_from_train_ahead.png`, `delay_turnaround.png`.
+
+## 2026-12-22: each phase of a run logged before it starts (user)
+
+[Why](../../personal/NOTES.md#2026-12-22-each-phase-of-a-run-logged-before-it-starts).
+
+- New INFO lines: `started` (`cli._one_run_at_a_time`, once the lock is held), `cleaning <dataset>: ...` (`cli._clean`), `downloading N train days, up to W at a time ...` (`pipeline._download_days`), `cleaning N train days from their staged copies`, `N train days already downloaded, only cleaning`, `cleaning N files` (`--ingest end`), `checking the list of stops for changes`, `checking the weather station list for changes`, `picking the nearest weather stations of every stop` (`stations.build`; twice in `download all`: for the weather download and for the join).
+- From DEBUG to INFO: `trains <from> to <to>: N days, N already done, N to do` (without the ingest and force options) and `joining N train days with the weather of N stations` (a count instead of the station list).
+- `weather of N stations: ...` is now `getting the weather of N stations: ...`, also logged with `--station`.
+- Tests: `samples.info_messages`.
+
+## 2026-12-15: an hour a station lacks comes from the next nearest (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-an-hour-a-station-lacks-comes-from-the-next-nearest).
+
+- `stations.nearest(..., count=STATIONS_PER_GROUP)` keeps the 2 nearest valid stations per stop and group; `stop_stations.parquet` gains `rank` (UInt8, 1 nearest, 2 fallback); `stations.needed` downloads both. 37 stations on 2026-12-15 (28 nearest, 9 only as fallbacks); the fallback's distance over all stop and group rows: median 13.9 km, mean 16.0 km (nearest: 7.9 and 9.2). A third station would add 8 more, up to 31-34 km away for most groups, 48 km for snow, 79 km for foehn and 123 km for soil.
+- `joined.StationRule` now gives candidates: `depth` and `assign` adding `candidate_column(group, rank)` (`_station_<group>_<rank>`); `SingleStation` has depth 1. `join_day` joins each group once per candidate (columns suffixed `__<rank>`) and takes the group's values from the first candidate with any value of the group in that hour (`_first_with_values`); `weather_station_<group>` names the station used, or the first candidate when none has a value (so `_log_days_without_weather` still tells waiting from gap, by the first candidate only). The candidate column pattern is `joined.CANDIDATE_COLUMN`.
+- Join of 520 days: about 27 s (21 s before, without the fallback joins). Rows filled from the fallback: precipitation 141, temperature 63, pressure 1,205, wind 12,221, foehn 22,945, snow 36,598, radiation 7,972, soil 4,624 (of 11,728,692).
+
+## 2026-12-15: quieter debug log and the run time at the end (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-quieter-debug-log-and-the-run-time-at-the-end).
+
+- `cli._print_report` no longer calls `_log_written` (downloads: `pipeline._timed` already logs `cleaned <csv> -> <parquet>`); `_clean` and `join` still do.
+- A downloaded train day logs `pipeline._downloaded_message`: `<day>: downloaded and cleaned (raw file deleted)`, `<day>: downloaded to <csv> and cleaned` (`--keep-raw`) or `<day>: downloaded to <csv>` (not cleaned yet). Weather, stops and metadata keep `downloaded <path>` (their raw files stay).
+- `cli._one_run_at_a_time` logs `done in <cli._duration>` at INFO after a command that raised nothing (`18 s`, `6 min 43 s`, `1 h 05 min`), when the lock is released: after the summary of `download` and the clean commands, before the summary of `join`.
+
+## 2026-12-15: Docker and hosting wait until there is a model (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-docker-and-hosting-wait-until-there-is-a-model).
+
+- No Dockerfile, Compose file, server or remote storage for now. Code reads and writes data only through the layer folders (`data/raw/`, `data/staged/`, `data/processed/`, each settable with `--raw-dir` / `--staged-dir` / `--out-dir`), so moving them to a server's disk later changes a path, not the code; object storage would need the run lock (`common.exclusive_lock`, `fcntl.flock`) and the atomic replace of `common.write_parquet` adapted, since both assume a local file system.
+- Candidates named for later (roadmap step 8, not decided): a GitHub Actions schedule or a server timer for `download all`, S3-compatible storage such as Cloudflare R2, Docker for a prediction API, Docker Compose only with a live frontend, GitHub Pages otherwise.
+
+## 2026-12-15: sunshine and foehn dropped; humidity, ice risk and pressure rise kept
+
+[Why](../../personal/NOTES.md#2026-12-15-sunshine-and-foehn-dropped-humidity-ice-risk-and-pressure-rise-kept).
+
+- Kept for further analysis and as step 6 candidates: an ice-risk flag (`air_temp_2m_mean_c` from -3 to under +3 and `rel_humidity_2m_mean_pct` >= 90), the 3-hour change of `pressure_station_qfe_mean_hpa` at the stop's pressure station (looking backwards only, so usable by the model), `rel_humidity_2m_mean_pct` (weak). Dropped from the analysis: `sunshine_sum_min` (and `global_radiation_mean_wm2`, used only to tell daylight), `foehn_minutes`, and `dew_point_2m_mean_c` (not measured on its own: humidity and temperature in the ice-risk flag cover it); the columns stay in the joined layer.
+- Measured in notebook 05 (local, `notebooks/05_weather_by_stop.ipynb`), dry hours, strata Zurich-hour band × day type × month (ice risk without month), 1,000 day resamples; chart `notebooks/figures/new_weather_variables.png`.
+
+## 2026-12-15: weather by stop: Fluntern was enough for rain, Q5 closed
+
+[Why](../../personal/NOTES.md#2026-12-15-weather-by-stop-fluntern-was-enough-for-rain-q5-closed).
+
+- Notebook 05 compares the rain of the nearest station (`precipitation_sum_mm` with `weather_station_precipitation`) with Fluntern's (SMA from `data/processed/weather/`) on the same rows: overall, by distance from Fluntern (LV95, bands 5 / 15 / 30 km) and by agreement (wet at one, both or neither). The rain windows (previous 3 hours, next hour) and the pressure change come from `joined.hourly_weather` over the weather layer. Chart `notebooks/figures/q5_nearest_vs_fluntern.png`.
+- Gust levels of MeteoSwiss for the lowlands, read on 2026-12-15 on its wind danger-level page: level 2 70-90 km/h, level 3 90-110, level 4 110-140, level 5 above 140 (higher above 1,000 m on the Jura and the northern side, 1,600 m in the Alps). Gust edges 50 and 70 km/h kept.
+- Q5 closed; the nearest-station join stays the default.
+
+## 2026-12-15: humidity, sunshine, pressure and foehn into the analysis (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-humidity-sunshine-pressure-and-foehn-into-the-analysis).
+
+- Notebook 05 (local) adds `rel_humidity_2m_mean_pct` and `dew_point_2m_mean_c`, `sunshine_sum_min`, the 3-hour change of `pressure_station_qfe_mean_hpa` and `foehn_minutes` to the stratified comparison; each is kept or dropped from further analysis by its result, and the reason is recorded.
+
+## 2026-12-15: analysis may read the weather layer directly (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-analysis-may-read-the-weather-layer-directly).
+
+- Analysis code may read `data/processed/weather/` (`weather.OUT_DIR`) besides `data/processed/joined/`, e.g. to build rain windows over every hour; the model's features still come from the joined layer, and windows into the future (next hour) are analysis only unless a forecast source is added.
+
+## 2026-12-15: reduced-service days stay in the baselines, scored with and without (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-reduced-service-days-stay-in-the-baselines-scored-with-and-without).
+
+- The disruption flag of the analysis rules is renamed reduced service (`is_reduced_service_day` in the notebooks, same rule: `is_cancelled.mean() >= 0.10` per `operating_day`; extra journeys stay flagged on their own).
+- Baselines: those rows stay in training and testing; neither the reduced-service flag nor the extra-journey flag is an input; metrics are reported on all rows and without the flagged rows (both flags, as in the analysis rules).
+
+## 2026-12-15: weather method kept, 1,000 resamples for final numbers (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-weather-method-kept-1000-resamples-for-final-numbers).
+
+- The method of [weather in depth](#2026-12-15-weather-in-depth-delays-about-twice-as-frequent-in-rain-hours) stays; final tables use 1,000 day resamples, checks keep fewer. Gust edges 50 and 70 km/h stay, compared once with MeteoSwiss's wind-warning levels (done: [weather by stop: Fluntern was enough for rain, Q5 closed](#2026-12-15-weather-by-stop-fluntern-was-enough-for-rain-q5-closed)).
+
+## 2026-12-15: weather of the nearest station for each stop and value (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-weather-of-the-nearest-station-for-each-stop-and-value).
+
+- Stop coordinates: dataset `service-point-v2` of opentransportdata.swiss, file `actual-date-swiss-service-point.csv` (`;`-separated, columns `number` = 7-digit stop code, `lv95East`, `lv95North`, `height`), joined on `stop_id`; 220 of 220 stops matched on 2026-12-15.
+- Stations: MeteoSwiss `ogd-smn_meta_stations.csv` (LV95 coordinates, `station_height_masl`; Windows-1252) and `ogd-smn_meta_datainventory.csv` (per station and parameter `data_since`, `data_till`).
+- Per stop and value group, the nearest station (LV95 distance) that measures the group's key parameter since the first train day with no `data_till`, and whose height is within 250 m of the stop's. Groups and key parameters: precipitation `rre150h0`, temperature and humidity `tre200h0` (humidity and dew point come from the same station; in the inventory of 2026-12-15 all 148 running stations with temperature also measure humidity), pressure `prestah0`, wind `fu3010h1`, sunshine and radiation `sre000h0`, snow `htoauths`, foehn `wcc006h0`, soil `tso010hs`. 28 stations on 2026-12-15 (SMA included); the join of 519 days takes about 21 s (one join per group, each limited to the day's hours and stations; 3 min without that limit).
+- Height limit compared at 200, 250, 300, 350 m: 250 keeps SMA for central Zurich and drops LAE (+429 m), HAI (+307 m); the mean rain-station distance per row is about 6 km, the farthest 16.5 km.
+- Code: `stops.py` (dataset `stops`: `download stops`, `stops --all`; output `data/processed/stops/service_points.parquet`; a height of 0, 16,116 points on 2026-12-15, becomes null = not recorded, so the height check is skipped for that stop); `stations.py` (`build` writes `data/processed/stations/stop_stations.parquet`: `stop_id`, `group`, `station`, `distance_km`, `height_diff_m`; `MAX_HEIGHT_DIFF_M = 250.0`); `weather.GROUPS` (group -> key parameter and its parameters, every parameter in one group); `joined.NearestStation` (pivot of the picks, joined on `stop_id`) and one join per group, columns `weather_station_<group>` (`joined.STATION_COLUMNS`) in place of `weather_station`; `has_weather` = any group has a value; the causes of missing weather are logged by the precipitation station.
+- Command line: `join` and the automatic join use `NearestStation` (picks rebuilt on every join; when stops or the station list are missing, the automatic join is skipped with a warning and the `join` command stops with an error), `join --station X` uses `SingleStation`; `download weather` without `--station` downloads the two meta CSVs, builds the picks and fetches every station they name plus SMA (SMA only, with a warning, when trains or stops aren't cleaned yet); `download all` runs trains, stops, weather in that order.
+
+## 2026-12-15: weather in depth: delays about twice as frequent in rain hours
+
+[Why](../../personal/NOTES.md#2026-12-15-weather-in-depth-delays-about-twice-as-frequent-in-rain-hours).
+
+- Method of `notebooks/04_weather_in_depth.ipynb` (local), chosen by Claude on the user's request to decide alone: labelled rows with weather, aggregated to (operating day, `weather_hour`, line, stop) counts; main sample without disruption rows (`is_extra_journey` or a day with `is_cancelled.mean() >= 0.10`).
+- Strata: band of the Zurich hour (0-5, 5-7, 7-9, 9-16, 16-19, 19-24) × day type (Mon-Fri, Sat, Sun) × year-month of `operating_day` (`dt.truncate("1mo")`); a stratum counts with at least 2 weather hours on both sides (1 for the lag checks, the finest variant, and per line or station). Effect: delayed share of the level minus that of the reference in the same stratum, averaged with the level's rows as weights; ratio at the same weights.
+- Intervals: 95% from resampling whole operating days (200 for the main tables and per line, 100 or 50 for the checks, 40 per station), seeds 0..n-1 over the days sorted by date (`unique()` alone has no fixed order, which made runs differ); outputs identical across two runs.
+- Rain lags: a full hourly UTC grid over the joined layer's weather hours (hours without trains are missing there, so they stay null); the 3-hour rolling sum is rounded to 0.01 mm, because a rolling float sum can leave about 1e-17 after rain leaves the window.
+- Light rain 2.12× (1.92-2.30), heavy 2.75× (2.32-3.17); per day line 1.83-2.61 (night lines 0.66-2.20 on 66-103 wet hours, no reading), per station 1.65-2.79. Q5 stays open: it needs stop coordinates and more stations' rain.
+
+## 2026-12-15: disruption day from 10% cancelled rows (user)
+
+[Why](../../personal/NOTES.md#2026-12-15-disruption-day-from-10-cancelled-rows).
+
+- Disruption day: `is_cancelled.mean() >= 0.10` over all rows of an `operating_day`; `DISRUPTION_DAY_CANCEL_SHARE = 0.10` in notebook 03 (local). On data to 2026-12-13: 15 days, 13 of them Saturday or Sunday.
+- Sets the cut-off left open in the disruption flag of the analysis rules below; the rule is otherwise unchanged (extra journeys or a disruption day).
+
+## 2026-12-14: Altair for the notebook charts
+
+[Why](../../personal/NOTES.md#2026-12-14-altair-for-the-notebook-charts).
+
+- `uv add --group notebooks altair vl-convert-python`: altair 6.4.0 (pulls in narwhals 2.31.0) and vl-convert-python 1.9.0.post1 in `[dependency-groups] notebooks`; `uv.lock` gained only these three, nothing else changed. CI leaves the group out (`UV_NO_GROUP=notebooks`).
+- vl-convert-python is what `Chart.save(... .png)` uses to render an image without a browser.
+- Named in `CLAUDE.md` (`uv sync`) and `docs/guides/usage.md`.
+
+## 2026-12-14: analysis rules for the exploration: Zurich hours, flags, group size, weather buckets (user)
+
+[Why](../../personal/NOTES.md#2026-12-14-analysis-rules-for-the-exploration-zurich-hours-flags-group-size-weather-buckets).
+
+- Rules for exploration tables and notebooks (step 5) over `data/processed/joined/`; the stored data and the label rules are unchanged.
+- Hour of day: `arr_scheduled` (labelled rows; for all rows `coalesce(arr_scheduled, dep_scheduled)`, as the join does) converted with `.dt.convert_time_zone("Europe/Zurich")`, then `.dt.hour()`; stored times stay UTC.
+- Weekday: `operating_day.dt.weekday()`.
+- Per-line views group by `line` (not `line_id`, 8 to 308 ids per numbered line, 483 for "S") and leave out `line` in `{"S", "SN"}`; totals keep them.
+- Disruption flag (analysis only; renamed reduced service on [2026-12-15](#2026-12-15-reduced-service-days-stay-in-the-baselines-scored-with-and-without-user)): rows with `is_extra_journey`, and days with a high cancelled share (2026-05-02/03, 05-31, 10-17/18 at 15-18.5% against a median of 1.4%; the exact cut-off is set when the flag is built: 10%, [set on 2026-12-15](#2026-12-15-disruption-day-from-10-cancelled-rows-user)); numbers shown with and without.
+- Stations whose share of `arr_status == "REAL"` among stopped arrivals (`arr_scheduled.is_not_null() & ~is_cancelled & ~is_pass_through`) is under 50% are flagged in per-station views (on 2026-12-14: Rüti GL, Nidfurn-Haslen, Räterschen).
+- Trusted group: at least 1,000 labelled rows and 30 distinct `operating_day`s; smaller groups shown, marked small; the later baseline falls back line × hour, then line, then overall.
+- Rain (`precipitation_sum_mm` per hour): none `== 0`, light `(0, 2)`, heavy `>= 2`; check bins `== 0`, `(0, 0.5)`, `[0.5, 2)`, `[2, 5)`, `>= 5`; the model gets the raw value.
+- Temperature (`air_temp_2m_mean_c`): bins `floor(t / 5) * 5`; a bin with under about 100 distinct `weather_hour`s is weak; extreme bins report their distinct days; the model gets the raw value.
+- `.claude/agents/explore-data.md` applies these rules unless a question asks otherwise; notebook `notebooks/03_explore_delays.ipynb` (local, git-ignored) builds them, with the disruption-day cut-off as a parameter (`DISRUPTION_DAY_CANCEL_SHARE`).
+
 ## 2026-12-14: project agent explore-data for data questions (user)
 
 [Why](../../personal/NOTES.md#2026-12-14-project-agent-explore-data-for-data-questions).
 
-- `.claude/agents/explore-data.md`: a project agent (tools Read, Grep, Glob, Bash), read-only over `data/processed/joined/*.parquet` only, with Polars lazy scans (`pl.scan_parquet`, aggregate before `.collect()`) or DuckDB, both already dependencies; never runs `download`, clean or `join`, never uses the network, scripts in a `mktemp -d` folder.
+- `.claude/agents/explore-data.md`: a project agent (tools Read, Grep, Glob, Bash), read-only over `data/processed/joined/*.parquet` only (since 2026-12-15 also `data/processed/weather/`: [analysis may read the weather layer directly](#2026-12-15-analysis-may-read-the-weather-layer-directly-user)), with Polars lazy scans (`pl.scan_parquet`, aggregate before `.collect()`) or DuckDB, both already dependencies; never runs `download`, clean or `join`, never uses the network, scripts in a `mktemp -d` folder.
 - Column meanings from the module docstrings and `docs/reference/`, label rules from this log and the notes; a data choice not settled here (threshold, filter, time zone of "hour of day", weather buckets) is shown under each option and listed as an open question.
 - Report: answer, table with group sizes, the exact query, the data's date range, caveats, open questions; findings for `personal/NOTES.md` are proposed, never written by the agent.
 - Listed in `CLAUDE.md` and the overview's folder map. A project agent, not a global one: it needs this project's data layers and rules.

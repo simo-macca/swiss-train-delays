@@ -322,3 +322,39 @@ def test_station_answer_in_an_unexpected_form_is_a_download_error(server, answer
     server.files[download.STAC_ITEM.format("sma")] = answer
     with pytest.raises(http_client.DownloadError, match=message):
         download.station_files("sma")
+
+
+SERVICE_POINT_URL = (
+    "https://data.opentransportdata.swiss/dataset/39e5/resource/f467/download/"
+    "actual-date-swiss-service-point.csv"
+)
+
+
+FULL_SERVICE_POINT_URL = SERVICE_POINT_URL.replace("actual-date", "full")  # all versions
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        pytest.param(
+            f'<a href="{FULL_SERVICE_POINT_URL}">full</a> <a href="{SERVICE_POINT_URL}">today</a>',
+            id="absolute-next-to-the-full-file",
+        ),
+        pytest.param(
+            '<a href="/dataset/39e5/resource/f467/download/actual-date-swiss-service-point.csv">',
+            id="relative",
+        ),
+    ],
+)
+def test_service_points_url_from_the_dataset_page(html):
+    assert download.service_points_url_from_page(html) == SERVICE_POINT_URL
+
+
+def test_page_without_the_service_point_link_is_an_error():
+    with pytest.raises(http_client.DownloadError, match=r"no link to actual-date-swiss-service-p"):
+        download.service_points_url_from_page('<a href="/other.csv">x</a>')
+
+
+def test_service_points_url_reads_the_dataset_page(server):
+    server.files[download.SERVICE_POINT_PAGE] = f'<a href="{SERVICE_POINT_URL}">x</a>'.encode()
+    assert download.service_points_url() == SERVICE_POINT_URL

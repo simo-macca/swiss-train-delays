@@ -42,7 +42,15 @@ def test_every_train_row_stays_once_in_order_with_the_weather_added(processed):
     df = join_sample(processed)
     assert df.select(train_day.columns).equals(train_day)  # nothing lost, nothing duplicated
     assert df.columns[train_day.width :] == [
-        *joined.KEY_COLUMNS,
+        "weather_station_precipitation",
+        "weather_station_temperature",
+        "weather_station_pressure",
+        "weather_station_wind",
+        "weather_station_foehn",
+        "weather_station_snow",
+        "weather_station_radiation",
+        "weather_station_soil",
+        "weather_hour",
         "has_weather",
         *joined.PARAMETER_COLUMNS,
     ]
@@ -56,7 +64,8 @@ def test_scheduled_arrival_or_first_departure_picks_the_hour(processed):
     assert first["arr_scheduled"] is None
     six_utc = datetime(2026, 11, 24, 6, 0, tzinfo=UTC)
     assert first["weather_hour"] == stadelhofen["weather_hour"] == six_utc
-    assert set(s12["weather_station"]) == {"SMA"}
+    for column in joined.STATION_COLUMNS:  # SingleStation: one station for every group
+        assert set(s12[column]) == {"SMA"}
 
 
 def at(hour: int, minute: int) -> datetime:
@@ -131,6 +140,7 @@ def test_days_still_waiting_for_weather_are_logged(processed, caplog):
     caplog.set_level(logging.INFO, logger="swiss_train_delays")
     join_sample(processed)
     assert caplog.messages == [
+        "joining 1 train days with the weather of 1 stations",
         "2026-11-24: 2 rows wait for weather not published yet",  # s-midnight, after 08:00 UTC
         "2026-11-24: 2 rows have no weather for their hour (a gap)",  # sn1, before the weather
     ]
@@ -165,7 +175,7 @@ def test_summary_counts_rows_with_and_without_weather(processed):
         "with_weather": 12,  # s12 (6) and s-rules (6)
         "without_time": 2,  # s-dst
         "weather_missing": 4,  # s-midnight and sn1: hours outside the weather sample
-        "stations": "SMA",
+        "stations": 1,
     }
 
 
@@ -202,10 +212,17 @@ class StationPerStop:
     def stations(self) -> list[str]:
         return sorted({*self.by_stop.values(), "SMA"})  # SMA: every stop not in the table
 
+    depth = 1
+
     def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
         return rows.with_columns(
-            weather_station=pl.col("stop_id").replace_strict(self.by_stop, default="SMA")
+            first_choice(pl.col("stop_id").replace_strict(self.by_stop, default="SMA"))
         )
+
+
+def first_choice(station: pl.Expr) -> list[pl.Expr]:
+    """station as every group's only candidate, as a rule's assign adds it."""
+    return [station.alias(joined.candidate_column(g, 1)) for g in weather.GROUPS]
 
 
 def test_another_station_rule_joins_each_row_with_its_station(processed):
@@ -215,15 +232,13 @@ def test_another_station_rule_joins_each_row_with_its_station(processed):
 
     df = join_sample(processed, rule)
     by_stop = journey(df, "test:s12").select(
-        "stop_name", "weather_station", "air_temp_2m_mean_c", "precipitation_sum_mm"
+        "stop_name", "weather_station_temperature", "air_temp_2m_mean_c", "precipitation_sum_mm"
     )
     stadelhofen = by_stop.filter(pl.col("stop_name") == "Zürich Stadelhofen").row(0)
     assert stadelhofen[1:3] == ("KLO", -5.0)  # its own station's weather, 06:00 UTC
-    assert joined.summary([processed / "joined" / "2026-11-24.parquet"])["stations"][0] == (
-        "KLO, SMA"
-    )
+    assert joined.summary([processed / "joined" / "2026-11-24.parquet"])["stations"][0] == 2
     others = by_stop.filter(pl.col("stop_name") != "Zürich Stadelhofen")
-    assert set(others["weather_station"]) == {"SMA"}
+    assert set(others["weather_station_temperature"]) == {"SMA"}
     sma_six = clean_weather().filter(pl.col("interval_start") == at(6, 0))
     for column in ["air_temp_2m_mean_c", "precipitation_sum_mm"]:  # SMA's row of 06:00 UTC
         assert others[column].eq_missing(sma_six[column].item()).all()
@@ -235,11 +250,13 @@ def test_rule_that_assigns_a_station_without_weather_is_an_error(processed):
         def stations(self) -> list[str]:
             return ["SMA"]
 
+        depth = 1
+
         def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
             station = (
                 pl.when(pl.col("stop_id") == 8503000).then(pl.lit("XYZ")).otherwise(pl.lit("SMA"))
             )
-            return rows.with_columns(weather_station=station)
+            return rows.with_columns(first_choice(station))
 
     with pytest.raises(ValueError, match="the station rule gave rows a station without") as error:
         join_sample(processed, ForgetfulRule())
@@ -257,24 +274,129 @@ def test_row_without_a_station_gets_empty_weather(processed, caplog):
         def stations(self) -> list[str]:
             return ["SMA"]
 
+        depth = 1
+
         def assign(self, rows: pl.LazyFrame) -> pl.LazyFrame:
             station = pl.when(pl.col("stop_id") != 8503000).then(pl.lit("SMA"))  # HB: no station
-            return rows.with_columns(weather_station=station)
+            return rows.with_columns(first_choice(station))
 
     [path] = joined.join_all(
         processed / "trains", processed / "weather", processed / "joined", PartialTable()
     )
     hb = journey(pl.read_parquet(path), "test:s-rules").filter(pl.col("stop_id") == 8503000)
-    assert hb["weather_station"].to_list() == [None]
+    assert hb["weather_station_precipitation"].to_list() == [None]
     assert hb["air_temp_2m_mean_c"].to_list() == [None]
     summary = joined.summary([path]).row(0, named=True)
     assert (summary["with_weather"], summary["weather_missing"]) == (10, 6)  # 2 HB rows moved
     # HB on s12, s-rules and sn1 have no station; s-midnight waits; sn1's Winterthur is a gap
     assert caplog.messages == [
+        "joining 1 train days with the weather of 1 stations",
         "2026-11-24: 2 rows wait for weather not published yet",
         "2026-11-24: 1 rows have no weather for their hour (a gap)",
         "2026-11-24: 3 rows have no weather station",
     ]
+
+
+def picks(rows: list[tuple[int, str, str] | tuple[int, str, str, int]]) -> joined.NearestStation:
+    """A NearestStation rule from (stop_id, group, station[, rank]) rows (rank 1 if left out),
+    as stations.build writes them."""
+    full = [(*row, 1) if len(row) == 3 else row for row in rows]
+    return joined.NearestStation(
+        pl.DataFrame(
+            full,
+            schema={
+                "stop_id": pl.Int32,
+                "group": pl.String,
+                "station": pl.String,
+                "rank": pl.UInt8,
+            },
+            orient="row",
+        ).select("stop_id", "group", "rank", "station")
+    )
+
+
+def test_nearest_station_rule_takes_each_group_from_its_own_station(processed):
+    klo = clean_weather().with_columns(station=pl.lit("KLO"), precipitation_sum_mm=pl.lit(7.5))
+    klo.write_parquet(processed / "weather" / "klo_h_recent.parquet")
+    hb, stadelhofen = 8503000, 8503003
+    rule = picks(
+        [
+            (hb, "precipitation", "SMA"),
+            (hb, "temperature", "SMA"),
+            (stadelhofen, "precipitation", "KLO"),  # rain from Kloten
+            (stadelhofen, "temperature", "SMA"),  # temperature from Fluntern
+        ]
+    )
+    assert rule.stations == ["KLO", "SMA"]
+    df = join_sample(processed, rule)
+    row = journey(df, "test:s12").filter(pl.col("stop_id") == stadelhofen).row(0, named=True)
+    assert row["weather_station_precipitation"] == "KLO"
+    assert row["precipitation_sum_mm"] == 7.5
+    assert row["weather_station_temperature"] == "SMA"
+    sma_six = clean_weather().filter(pl.col("interval_start") == at(6, 0))
+    assert row["air_temp_2m_mean_c"] == sma_six["air_temp_2m_mean_c"].item()
+    assert row["weather_station_wind"] is None  # a group nobody picked: no station
+    assert row["gust_1s_max_kmh"] is None
+    assert row["has_weather"]  # any group with weather counts
+    train_day = pl.read_parquet(processed / "trains" / "2026-11-24.parquet")
+    assert df.select(train_day.columns).equals(train_day)  # every train row once, in order
+
+
+def test_stop_without_picks_gets_no_station_and_no_weather(processed):
+    rule = picks([(8503000, "precipitation", "SMA")])  # only Zürich HB is in the table
+    df = join_sample(processed, rule)
+    winterthur = journey(df, "test:s12").filter(pl.col("stop_name") == "Winterthur")
+    assert winterthur["weather_station_precipitation"].to_list() == [None]
+    assert winterthur["has_weather"].to_list() == [False]
+
+
+def test_nearest_station_rule_reads_the_picks_of_a_file(tmp_path):
+    path = tmp_path / "stop_stations.parquet"
+    pl.DataFrame(
+        {
+            "stop_id": [1, 1],
+            "group": ["snow", "snow"],
+            "rank": [1, 2],
+            "station": ["KLO", "SMA"],
+            "distance_km": [2.0, 9.0],
+        },
+        schema_overrides={"stop_id": pl.Int32, "rank": pl.UInt8},
+    ).write_parquet(path)
+    rule = joined.NearestStation.from_file(path)
+    assert rule.picked.columns == ["stop_id", "group", "rank", "station"]
+    assert rule.stations == ["KLO", "SMA"]
+    assert rule.depth == 2
+
+
+def test_hour_missing_at_the_nearest_station_comes_from_the_fallback(processed):
+    six = pl.col("interval_start") == at(6, 0)
+    klo = clean_weather().with_columns(
+        station=pl.lit("KLO"),
+        precipitation_sum_mm=pl.when(six).then(None).otherwise(pl.lit(7.5)),  # outage at 06:00
+    )
+    klo.write_parquet(processed / "weather" / "klo_h_recent.parquet")
+    hb, hardbruecke = 8503000, 8503020
+    rule = picks(
+        [
+            (hb, "precipitation", "KLO", 1),
+            (hb, "precipitation", "SMA", 2),  # its fallback
+            (hardbruecke, "precipitation", "KLO", 1),  # no fallback
+        ]
+    )
+    df = join_sample(processed, rule)
+    hb_six = journey(df, "test:s12").filter(pl.col("stop_id") == hb).row(0, named=True)
+    sma_six = clean_weather().filter(six)["precipitation_sum_mm"].item()
+    assert hb_six["weather_station_precipitation"] == "SMA"  # names the station used
+    assert hb_six["precipitation_sum_mm"] == sma_six
+    hb_seven = journey(df, "test:s-rules").filter(pl.col("stop_id") == hb).row(0, named=True)
+    assert hb_seven["weather_hour"] == at(7, 0)
+    assert hb_seven["weather_station_precipitation"] == "KLO"  # the nearest has this hour
+    assert hb_seven["precipitation_sum_mm"] == 7.5
+    alone = journey(df, "test:s12").filter(pl.col("stop_id") == hardbruecke).row(0, named=True)
+    assert alone["weather_station_precipitation"] == "KLO"  # none had a value: the first
+    assert alone["precipitation_sum_mm"] is None
+    train_day = pl.read_parquet(processed / "trains" / "2026-11-24.parquet")
+    assert df.select(train_day.columns).equals(train_day)  # every train row once, in order
 
 
 def test_missing_station_weather_is_an_error(processed):
@@ -289,7 +411,7 @@ def test_missing_station_weather_is_an_error(processed):
 
 def test_station_name_is_case_insensitive(processed):
     df = join_sample(processed, joined.SingleStation("sma"))
-    assert set(df["weather_station"]) == {"SMA"}
+    assert set(df["weather_station_precipitation"]) == {"SMA"}
     assert df["air_temp_2m_mean_c"].count() == 12
 
 
@@ -316,7 +438,6 @@ def test_joined_day_without_train_day_is_removed(processed, debug_logs):
     join_sample(processed)
     assert names(sorted((processed / "joined").iterdir())) == ["2026-11-24.parquet", "notes.txt"]
     assert debug_messages(debug_logs) == [
-        "joining 1 train days with the weather of ['SMA']",
         f"removing {stale}: its train day no longer exists",
     ]
 

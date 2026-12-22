@@ -1,4 +1,4 @@
-"""Helpers shared by the dataset modules (`trains`, `weather`): folders, file lookup, writing."""
+"""Helpers shared by the dataset modules (`trains`, `stops`, `weather`): folders, files, writing."""
 
 import logging
 import shutil
@@ -20,7 +20,7 @@ FULL_TABLE_ROWS = 20  # a longer summary table shows only the rows to check (pri
 
 
 class DatasetModule(Protocol):
-    """What the command line needs from a dataset module (`trains`, `weather`).
+    """What the command line needs from a dataset module (`trains`, `stops`, `weather`).
 
     The module name is also the name of its subfolders in data/raw, data/staged and
     data/processed. A dataset without a staged layer accepts `staged_dir` and ignores it.

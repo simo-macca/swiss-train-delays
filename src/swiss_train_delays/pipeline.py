@@ -1,5 +1,9 @@
 """Download raw files and clean them into Parquet with the existing ingest functions.
 
+Trains (`fetch_trains`, below), today's service-point list (`fetch_stops`), the hourly files of
+a weather station (`fetch_weather`) and MeteoSwiss' station list and inventory
+(`fetch_weather_meta`, read as they are by `stations`, never cleaned).
+
 Ingest modes (`ingest`):
 
 - "each": clean every file right after it is downloaded (default). The train CSV is then
@@ -16,8 +20,8 @@ that is neither in the archive nor on the dataset page is reported as missing, a
 continues. The archive is tried first: one day out of the monthly ZIP is ~50 MB and ~2 s, a daily
 file from the dataset page the whole ~660 MB CSV.
 
-Progress (each download) is logged at INFO, problems the run survives at WARNING, and with
-`--verbose` the decisions behind them at DEBUG (which days are already done, where each day
+Progress (each phase before it starts, each finished download) is logged at INFO, problems the
+run survives at WARNING, and with `--verbose` the decisions behind them at DEBUG (where each day
 comes from, how long cleaning takes); the command line sets up the logging (cli.py). The result
 is the returned Report.
 """
@@ -33,7 +37,7 @@ from pathlib import Path
 
 import httpx
 
-from swiss_train_delays import download, http_client, trains, weather
+from swiss_train_delays import download, http_client, stops, trains, weather
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +82,8 @@ class _Ingester:
             self.pending.append(csv)
 
     def finish(self, delete_raw: bool = False) -> None:
+        if self.pending:
+            logger.info("cleaning %d files", len(self.pending))
         for csv in self.pending:
             self._clean(csv, delete_raw)
 
@@ -129,15 +135,13 @@ def fetch_trains(
     }
     todo = [d for d in days if d not in done]
     report.skipped += [d.isoformat() for d in days if d in done]
-    logger.debug(
-        "trains %s to %s: %d days, %d already done, %d to do (ingest %s, force %s)",
+    logger.info(
+        "trains %s to %s: %d days, %d already done, %d to do",
         start,
         end,
         len(days),
         len(done),
         len(todo),
-        ingest,
-        force,
     )
     if not force:
         if ingest != "none":
@@ -177,32 +181,32 @@ def _clean_from_staged(
     report: Report,
 ) -> list[date]:
     """Clean the days that have a staged copy (e.g. after a rule change); returns the rest."""
-    rest = []
-    for day in todo:
-        staged = _staged_path(staged_dir, day)
-        if staged is None or not staged.exists():
-            rest.append(day)
-            continue
+    from_staged = {
+        day: staged
+        for day in todo
+        if (staged := _staged_path(staged_dir, day)) is not None and staged.exists()
+    }
+    if from_staged:
+        logger.info("cleaning %d train days from their staged copies", len(from_staged))
+    for day, staged in from_staged.items():
         logger.debug("%s: cleaning again from its staged copy, no download", day)
         report.written.append(_timed(trains.ingest, staged, out_dir))
         if not keep_raw:  # a raw CSV left from an earlier run isn't needed any more
             (raw_dir / download.train_file_name(day)).unlink(missing_ok=True)
-    return rest
+    return [day for day in todo if day not in from_staged]
 
 
 def _ingest_raw_already_there(
     todo: list[date], raw_dir: Path, ingester: _Ingester, keep_raw: bool
 ) -> list[date]:
     """Hand the days whose CSV is already in raw_dir to the ingester; returns the rest."""
-    rest = []
-    for day in todo:
-        csv = raw_dir / download.train_file_name(day)
-        if csv.exists():
-            logger.debug("%s: raw CSV already in %s, only cleaning", day, raw_dir)
-            ingester.add(csv, not keep_raw)
-        else:
-            rest.append(day)
-    return rest
+    there = {day: csv for day in todo if (csv := raw_dir / download.train_file_name(day)).exists()}
+    if there:
+        logger.info("%d train days already downloaded, only cleaning", len(there))
+    for day, csv in there.items():
+        logger.debug("%s: raw CSV already in %s, only cleaning", day, raw_dir)
+        ingester.add(csv, not keep_raw)
+    return [day for day in todo if day not in there]
 
 
 def _day_fetcher(raw_dir: Path, daily: dict[date, str]) -> Callable[[date], Path | None]:
@@ -237,6 +241,15 @@ def _day_fetcher(raw_dir: Path, daily: dict[date, str]) -> Callable[[date], Path
     return fetch
 
 
+def _downloaded_message(day: date, csv: Path, *, cleaned: bool) -> str:
+    """The INFO line of a downloaded train day: where its raw CSV is, or that it is gone."""
+    if not cleaned:
+        return f"{day}: downloaded to {csv}"
+    if csv.exists():
+        return f"{day}: downloaded to {csv} and cleaned"
+    return f"{day}: downloaded and cleaned (raw file deleted)"
+
+
 def _download_days(
     todo: list[date],
     raw_dir: Path,
@@ -246,6 +259,11 @@ def _download_days(
 ) -> None:
     """Download the days in `workers` threads; each finished CSV goes to on_download, in this
     thread, before the next day starts (sliding window: raw CSVs can't pile up while cleaning)."""
+    logger.info(
+        "downloading %d train days, up to %d at a time (each is logged when it is finished)",
+        len(todo),
+        workers,
+    )
     daily: dict[date, str] = {}
     try:
         daily = download.list_daily_files()
@@ -278,8 +296,10 @@ def _download_days(
                         report.missing.append(day.isoformat())
                     else:
                         report.downloaded.append(csv)
-                        logger.info("downloaded %s", csv)
+                        cleaned_before = len(report.written)
                         on_download(csv)
+                        cleaned = len(report.written) > cleaned_before
+                        logger.info("%s", _downloaded_message(day, csv, cleaned=cleaned))
                 for next_day in itertools.islice(queue, 1):
                     running[pool.submit(fetch, next_day)] = next_day
     except BaseException:
@@ -344,5 +364,65 @@ def fetch_weather(
             else:
                 logger.debug("%s: unchanged on the server, not cleaned (ingest none)", name)
             report.skipped.append(name)
+    ingester.finish()
+    return report
+
+
+def fetch_weather_meta(raw_dir: Path, *, force: bool = False) -> Report:
+    """Download the MeteoSwiss station list and data inventory into raw_dir (only when they
+    changed on the server). They are read as they are by `stations`, so nothing is cleaned.
+
+    A file that can't be downloaded is reported as missing with a warning; a disk error stops
+    the run.
+    """
+    report = Report()
+    logger.info("checking the weather station list for changes")
+    for name in download.WEATHER_META_FILES:
+        csv = raw_dir / name
+        if force:
+            csv.with_name(csv.name + ".etag").unlink(missing_ok=True)
+        try:
+            changed = download.download_if_changed(download.WEATHER_META_URL.format(name), csv)
+        except NETWORK_ERRORS as e:
+            logger.warning("not available: %s: %s", name, e)
+            report.missing.append(name)
+            continue
+        if changed:
+            report.downloaded.append(csv)
+            logger.info("downloaded %s", csv)
+        else:
+            report.skipped.append(name)
+    return report
+
+
+def fetch_stops(
+    raw_dir: Path, out_dir: Path, *, ingest: str = "each", force: bool = False
+) -> Report:
+    """Download today's service-point list into raw_dir (only when it changed on the server)
+    and clean it into out_dir (`stops.ingest`).
+
+    Like a weather file, a list that can't be found or downloaded is reported as missing with a
+    warning and the run goes on; a disk error stops it.
+    """
+    report = Report()
+    ingester = _Ingester(ingest, stops.ingest, out_dir, report)
+    logger.info("checking the list of stops for changes")
+    csv = raw_dir / download.SERVICE_POINT_NAME
+    if force:
+        csv.with_name(csv.name + ".etag").unlink(missing_ok=True)
+    try:
+        changed = download.download_if_changed(download.service_points_url(), csv)
+    except NETWORK_ERRORS as e:
+        logger.warning("not available: %s: %s", csv.name, e)
+        report.missing.append(csv.name)
+        return report
+    if changed:
+        report.downloaded.append(csv)
+        logger.info("downloaded %s", csv)
+        ingester.add(csv)
+    elif not (out_dir / stops.OUT_NAME).exists() and ingest != "none":
+        ingester.add(csv)  # unchanged on the server, but not cleaned yet
+    else:
+        report.skipped.append(csv.name)
     ingester.finish()
     return report

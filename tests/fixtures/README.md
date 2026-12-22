@@ -1,6 +1,6 @@
 # Test fixtures
 
-Tiny hand-made files in the format of the real ones (see `docs/reference/file-formats/`). They never come from a real download: every row was written for a test. A CSV can't hold comments, so what each part covers is listed here; change a fixture only together with this list and the tests that use it.
+Tiny hand-made files in the format of the real ones (see `docs/reference/file-formats/`). They never come from a real download: every row was written for a test (the stop and MeteoSwiss metadata samples copy real values such as places, heights and start dates, picked by hand). A CSV can't hold comments, so what each part covers is listed here; change a fixture only together with this list and the tests that use it.
 
 ## trains_sample.csv
 
@@ -23,3 +23,18 @@ Tests that need a variant build it from this file in a temporary folder instead 
 ## weather_sample.csv
 
 One MeteoSwiss hourly file of station SMA: the real header (34 parameters), 3 hours of 24.11.2026 (07:00 to 09:00 UTC) in shuffled order, with empty fields and parameters that SMA doesn't measure.
+
+## stops_sample.csv
+
+A service-point list (`actual-date-swiss-service-point.csv`) with 7 of the real 56 columns (the five used, plus `numberShort` and `validFrom`) and 13 stops: the 11 stops of `trains_sample.csv` with their places and heights rounded from the real list of 2026-12-15, `8509999` without coordinates and `8509998` with height `0.0` (not recorded).
+
+## meta_stations_sample.csv and meta_inventory_sample.csv
+
+MeteoSwiss' station list (Windows-1252, CRLF, 6 of the real 24 columns) and data inventory for four stations, with the real places, heights and start dates, except one invented row (LAE's rain gauge, see below):
+
+| Station | What it covers |
+| --- | --- |
+| `SMA` Zürich / Fluntern | every group except soil (its soil sensor stopped in 2007, `data_till` set); the only foehn index; 252 m above Brugg, so Brugg gets no foehn station |
+| `KLO` Zürich / Kloten | every group except foehn, plus a daily parameter (`rre150d0`) that is not a key; nearest for the airport, Winterthur and Brugg |
+| `LAE` Lägern | 845 m: too high for every sample stop; an invented rain gauge (the real LAE has none) starting after the first train day (27.10.2025) |
+| `UEB` Uetliberg | sunshine only, 854 m: nearest radiation station to Zürich Wiedikon, but too high |
