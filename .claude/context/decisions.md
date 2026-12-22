@@ -2,6 +2,14 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-22: dependabot, monthly and grouped (user)
+
+[Why](../../personal/NOTES.md#2026-12-22-dependabot-monthly-and-grouped).
+
+- `.github/dependabot.yml`: ecosystems `uv` and `github-actions`, monthly, one group each (`patterns: ["*"]`), commit prefix `chore`; `versioning-strategy: increase-if-necessary` for `uv`, so the lower bounds in `pyproject.toml` stay. Pre-commit hooks not included.
+- Repository settings: Dependabot alerts and security updates switched on.
+- GitHub's reference lists uv up to v0.11 (read 2026-12-22), CI and local use 0.13.12: `uv sync --locked` in CI shows whether the updated `uv.lock` is accepted.
+
 ## 2026-12-22: one clean notebook published, with a docs page (user)
 
 [Why](../../personal/NOTES.md#2026-12-22-one-clean-notebook-published-with-a-docs-page).
