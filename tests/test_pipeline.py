@@ -15,6 +15,7 @@ from samples import (
     STOPS_SAMPLE,
     WEATHER_SAMPLE,
     debug_messages,
+    info_messages,
     names,
     warning_messages,
     write_train_day,
@@ -146,8 +147,15 @@ class TestFetchTrains:
         caplog.set_level(logging.INFO, logger="swiss_train_delays")  # as cli._setup_logging does
         fetch_trains(RECENT, RECENT, dirs, **options)
         csv = dirs.raw / "2026-11-24_istdaten.csv"
-        info = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
-        assert info == [expected.format(csv=csv)]
+        assert info_messages(caplog) == [  # what is about to happen, then the finished day
+            "trains 2026-11-24 to 2026-11-24: 1 days, 0 already done, 1 to do",
+            "downloading 1 train days, up to 4 at a time (each is logged when it is finished)",
+            expected.format(csv=csv),
+        ]
+
+    def test_cleaning_at_the_end_is_announced(self, train_source, dirs, debug_logs):
+        fetch_trains(RECENT, RECENT, dirs, ingest="end")
+        assert info_messages(debug_logs)[-1] == "cleaning 1 files"
 
     def test_ingest_modes_end_and_none(self, train_source, tmp_path):
         raw = tmp_path / "raw"
@@ -251,6 +259,13 @@ class TestFetchTrains:
         messages = debug_messages(debug_logs)
         assert f"2026-11-24: raw CSV already in {dirs.raw}, only cleaning" in messages
         assert "2026-11-24: cleaning again from its staged copy, no download" in messages
+        started = "trains 2026-11-24 to 2026-11-24: 1 days, 0 already done, 1 to do"
+        assert info_messages(debug_logs) == [  # nothing about a download
+            started,
+            "1 train days already downloaded, only cleaning",
+            started,
+            "cleaning 1 train days from their staged copies",
+        ]
 
     def test_debug_log_explains_each_decision(self, train_source, dirs, debug_logs):
         november = NOVEMBER[:2]
@@ -261,11 +276,10 @@ class TestFetchTrains:
 
         fetch_trains(ARCHIVED, november[-1], dirs, workers=1)
 
-        messages = debug_messages(debug_logs)
-        assert messages[0] == (
-            "trains 2026-10-15 to 2026-11-02: 19 days, 1 already done, 18 to do "
-            "(ingest each, force False)"
+        assert info_messages(debug_logs)[0] == (
+            "trains 2026-10-15 to 2026-11-02: 19 days, 1 already done, 18 to do"
         )
+        messages = debug_messages(debug_logs)
         assert "dataset page: 2 daily files, 2026-11-01 to 2026-11-02" in messages
         assert "2026-10-16: not in its month's archive" in messages
         assert messages.count("2026-11 isn't archived yet: its days come from the page") == 1

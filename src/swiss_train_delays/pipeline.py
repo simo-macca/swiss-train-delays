@@ -20,8 +20,8 @@ that is neither in the archive nor on the dataset page is reported as missing, a
 continues. The archive is tried first: one day out of the monthly ZIP is ~50 MB and ~2 s, a daily
 file from the dataset page the whole ~660 MB CSV.
 
-Progress (each download) is logged at INFO, problems the run survives at WARNING, and with
-`--verbose` the decisions behind them at DEBUG (which days are already done, where each day
+Progress (each phase before it starts, each finished download) is logged at INFO, problems the
+run survives at WARNING, and with `--verbose` the decisions behind them at DEBUG (where each day
 comes from, how long cleaning takes); the command line sets up the logging (cli.py). The result
 is the returned Report.
 """
@@ -82,6 +82,8 @@ class _Ingester:
             self.pending.append(csv)
 
     def finish(self, delete_raw: bool = False) -> None:
+        if self.pending:
+            logger.info("cleaning %d files", len(self.pending))
         for csv in self.pending:
             self._clean(csv, delete_raw)
 
@@ -133,15 +135,13 @@ def fetch_trains(
     }
     todo = [d for d in days if d not in done]
     report.skipped += [d.isoformat() for d in days if d in done]
-    logger.debug(
-        "trains %s to %s: %d days, %d already done, %d to do (ingest %s, force %s)",
+    logger.info(
+        "trains %s to %s: %d days, %d already done, %d to do",
         start,
         end,
         len(days),
         len(done),
         len(todo),
-        ingest,
-        force,
     )
     if not force:
         if ingest != "none":
@@ -181,32 +181,32 @@ def _clean_from_staged(
     report: Report,
 ) -> list[date]:
     """Clean the days that have a staged copy (e.g. after a rule change); returns the rest."""
-    rest = []
-    for day in todo:
-        staged = _staged_path(staged_dir, day)
-        if staged is None or not staged.exists():
-            rest.append(day)
-            continue
+    from_staged = {
+        day: staged
+        for day in todo
+        if (staged := _staged_path(staged_dir, day)) is not None and staged.exists()
+    }
+    if from_staged:
+        logger.info("cleaning %d train days from their staged copies", len(from_staged))
+    for day, staged in from_staged.items():
         logger.debug("%s: cleaning again from its staged copy, no download", day)
         report.written.append(_timed(trains.ingest, staged, out_dir))
         if not keep_raw:  # a raw CSV left from an earlier run isn't needed any more
             (raw_dir / download.train_file_name(day)).unlink(missing_ok=True)
-    return rest
+    return [day for day in todo if day not in from_staged]
 
 
 def _ingest_raw_already_there(
     todo: list[date], raw_dir: Path, ingester: _Ingester, keep_raw: bool
 ) -> list[date]:
     """Hand the days whose CSV is already in raw_dir to the ingester; returns the rest."""
-    rest = []
-    for day in todo:
-        csv = raw_dir / download.train_file_name(day)
-        if csv.exists():
-            logger.debug("%s: raw CSV already in %s, only cleaning", day, raw_dir)
-            ingester.add(csv, not keep_raw)
-        else:
-            rest.append(day)
-    return rest
+    there = {day: csv for day in todo if (csv := raw_dir / download.train_file_name(day)).exists()}
+    if there:
+        logger.info("%d train days already downloaded, only cleaning", len(there))
+    for day, csv in there.items():
+        logger.debug("%s: raw CSV already in %s, only cleaning", day, raw_dir)
+        ingester.add(csv, not keep_raw)
+    return [day for day in todo if day not in there]
 
 
 def _day_fetcher(raw_dir: Path, daily: dict[date, str]) -> Callable[[date], Path | None]:
@@ -259,6 +259,11 @@ def _download_days(
 ) -> None:
     """Download the days in `workers` threads; each finished CSV goes to on_download, in this
     thread, before the next day starts (sliding window: raw CSVs can't pile up while cleaning)."""
+    logger.info(
+        "downloading %d train days, up to %d at a time (each is logged when it is finished)",
+        len(todo),
+        workers,
+    )
     daily: dict[date, str] = {}
     try:
         daily = download.list_daily_files()
@@ -371,6 +376,7 @@ def fetch_weather_meta(raw_dir: Path, *, force: bool = False) -> Report:
     the run.
     """
     report = Report()
+    logger.info("checking the weather station list for changes")
     for name in download.WEATHER_META_FILES:
         csv = raw_dir / name
         if force:
@@ -400,6 +406,7 @@ def fetch_stops(
     """
     report = Report()
     ingester = _Ingester(ingest, stops.ingest, out_dir, report)
+    logger.info("checking the list of stops for changes")
     csv = raw_dir / download.SERVICE_POINT_NAME
     if force:
         csv.with_name(csv.name + ".etag").unlink(missing_ok=True)

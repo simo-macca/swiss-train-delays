@@ -2,6 +2,15 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-22: each phase of a run logged before it starts (user)
+
+[Why](../../personal/NOTES.md#2026-12-22-each-phase-of-a-run-logged-before-it-starts).
+
+- New INFO lines: `started` (`cli._one_run_at_a_time`, once the lock is held), `cleaning <dataset>: ...` (`cli._clean`), `downloading N train days, up to W at a time ...` (`pipeline._download_days`), `cleaning N train days from their staged copies`, `N train days already downloaded, only cleaning`, `cleaning N files` (`--ingest end`), `checking the list of stops for changes`, `checking the weather station list for changes`, `picking the nearest weather stations of every stop` (`stations.build`; twice in `download all`: for the weather download and for the join).
+- From DEBUG to INFO: `trains <from> to <to>: N days, N already done, N to do` (without the ingest and force options) and `joining N train days with the weather of N stations` (a count instead of the station list).
+- `weather of N stations: ...` is now `getting the weather of N stations: ...`, also logged with `--station`.
+- Tests: `samples.info_messages`.
+
 ## 2026-12-15: an hour a station lacks comes from the next nearest (user)
 
 [Why](../../personal/NOTES.md#2026-12-15-an-hour-a-station-lacks-comes-from-the-next-nearest).

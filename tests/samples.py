@@ -61,6 +61,12 @@ def warning_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
 
 
+def info_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """The text of every INFO message logged during the test (the package level must be INFO or
+    lower, e.g. through a CLI run or debug_logs)."""
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+
+
 def debug_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
     """The text of every DEBUG message logged during the test (needs debug_logs or -v)."""
     return [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]

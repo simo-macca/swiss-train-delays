@@ -158,6 +158,7 @@ def build(
     Raises MissingInput (before writing) when an input is missing. Stops of the train data that
     the service-point list doesn't have are logged as a warning (their rows get no weather).
     """
+    logger.info("picking the nearest weather stations of every stop")
     try:
         stop_ids = train_stop_ids(trains_dir)
         stop_points = pl.read_parquet(Path(stops_dir) / stops.OUT_NAME)

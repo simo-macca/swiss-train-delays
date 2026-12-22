@@ -15,6 +15,7 @@ from samples import (
     TRAINS_SAMPLE,
     WEATHER_SAMPLE,
     debug_messages,
+    info_messages,
     names,
     warning_messages,
     write_station_meta,
@@ -517,3 +518,21 @@ def test_a_command_that_fails_logs_no_run_length(tmp_path, caplog):
     result = run("weather", "--all", "--raw-dir", tmp_path / "empty")
     assert result.exit_code == 2
     assert not [m for m in caplog.messages if m.startswith("done in")]
+
+
+def test_every_phase_of_a_clean_run_is_logged_before_it_starts(raw_dir, tmp_path, caplog):
+    result = run("all", "--raw-dir", raw_dir, "--out-dir", tmp_path / "processed")
+    assert result.exit_code == 0, result.output
+    phases = ("started", "cleaning ", "picking ", "joining ")
+    assert [m for m in info_messages(caplog) if m.startswith(phases)] == [
+        "started",
+        *(f"cleaning {name}: every file" for name in cli.DATASETS),
+        "picking the nearest weather stations of every stop",
+        "joining 1 train days with the weather of 2 stations",
+    ]
+
+
+def test_download_names_the_weather_stations_before_fetching_them(fake_pipeline, caplog):
+    result = run("download", "weather", "--station", "KLO")
+    assert result.exit_code == 0, result.output
+    assert info_messages(caplog)[:2] == ["started", "getting the weather of 1 stations: KLO"]

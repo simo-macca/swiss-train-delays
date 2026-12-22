@@ -153,7 +153,8 @@ def _one_run_at_a_time(raw_dir: Path) -> Iterator[None]:
     """Hold the lock on the data folder for the whole command, or stop with a clear message.
 
     Only taking the lock is guarded here; errors of the command itself pass through unchanged.
-    A command that ends without an error logs how long it took (INFO, e.g. `done in 6 min 43 s`).
+    Logs `started` once the lock is held and, for a command that ends without an error, how long
+    it took (both INFO, e.g. `done in 6 min 43 s`).
     """
     with ExitStack() as stack:
         try:
@@ -162,6 +163,7 @@ def _one_run_at_a_time(raw_dir: Path) -> Iterator[None]:
             _fail(str(e))
         except OSError as e:  # e.g. the lock file can't be created in a read-only folder
             _fail(f"can't lock {raw_dir}: {e}")
+        logger.info("started")
         start = perf_counter()
         yield
         logger.info("done in %s", _duration(perf_counter() - start))  # only if nothing failed
@@ -185,6 +187,7 @@ def _clean(
     """Clean one file (csv) or all files of one dataset, print the summary; returns the files
     written."""
     dataset = DATASETS[name]
+    logger.info("cleaning %s: %s", name, csv or "every file")
     try:
         if csv is None:
             out_paths = dataset.ingest_all(raw_dir / name, out_dir / name, staged_dir / name)
@@ -408,7 +411,7 @@ def _fetch_weather(
         except stations.MissingInput as e:
             logger.warning("weather of %s only: %s", stations.DEFAULT_STATION, e)
             names = [stations.DEFAULT_STATION]
-        logger.info("weather of %d stations: %s", len(names), ", ".join(names))
+    logger.info("getting the weather of %d stations: %s", len(names), ", ".join(names))
     for name in names:
         one = pipeline.fetch_weather(
             name, first_year, raw_dir / "weather", out_dir / "weather", ingest=ingest, force=force

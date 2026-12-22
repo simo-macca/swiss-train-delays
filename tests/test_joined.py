@@ -140,6 +140,7 @@ def test_days_still_waiting_for_weather_are_logged(processed, caplog):
     caplog.set_level(logging.INFO, logger="swiss_train_delays")
     join_sample(processed)
     assert caplog.messages == [
+        "joining 1 train days with the weather of 1 stations",
         "2026-11-24: 2 rows wait for weather not published yet",  # s-midnight, after 08:00 UTC
         "2026-11-24: 2 rows have no weather for their hour (a gap)",  # sn1, before the weather
     ]
@@ -289,6 +290,7 @@ def test_row_without_a_station_gets_empty_weather(processed, caplog):
     assert (summary["with_weather"], summary["weather_missing"]) == (10, 6)  # 2 HB rows moved
     # HB on s12, s-rules and sn1 have no station; s-midnight waits; sn1's Winterthur is a gap
     assert caplog.messages == [
+        "joining 1 train days with the weather of 1 stations",
         "2026-11-24: 2 rows wait for weather not published yet",
         "2026-11-24: 1 rows have no weather for their hour (a gap)",
         "2026-11-24: 3 rows have no weather station",
@@ -436,7 +438,6 @@ def test_joined_day_without_train_day_is_removed(processed, debug_logs):
     join_sample(processed)
     assert names(sorted((processed / "joined").iterdir())) == ["2026-11-24.parquet", "notes.txt"]
     assert debug_messages(debug_logs) == [
-        "joining 1 train days with the weather of ['SMA']",
         f"removing {stale}: its train day no longer exists",
     ]
 

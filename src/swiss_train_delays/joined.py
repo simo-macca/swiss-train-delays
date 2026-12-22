@@ -321,7 +321,9 @@ def join_all(
     available = stations_in(hourly)
     if error := stations_without_weather(rule.stations, available, weather_dir):
         raise MissingInput(error)
-    logger.debug("joining %d train days with the weather of %s", len(days), rule.stations)
+    logger.info(
+        "joining %d train days with the weather of %d stations", len(days), len(rule.stations)
+    )
     _remove_stale_days(Path(out_dir), {output_name(day) for day in days})
     written = [
         write_parquet(
