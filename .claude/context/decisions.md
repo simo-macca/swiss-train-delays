@@ -2,6 +2,13 @@
 
 Newest first. The why of each decision is in [`personal/NOTES.md`](../../personal/NOTES.md) (section "Decisions"; git-ignored, local only), in the user's words; this file keeps only the technical details (names, values, versions) and links to the NOTES entry (the roadmap entry has none: NOTES has no roadmap decision). A new decision gets both: the why in NOTES, the details here. "(user)" marks a decision the user took.
 
+## 2026-12-31: AGENTS.md removed, only Claude is used (user)
+
+[Why](../../personal/NOTES.md#2026-12-31-agentsmd-removed-only-claude-is-used).
+
+- `AGENTS.md` (one line pointing other AI tools to `CLAUDE.md` and `.claude/rules/`) deleted on GitHub on 2026-12-30 (commit `3d67673`); nothing linked to it. The Claude agents (`.claude/agents/`) are not affected.
+- Replaces the part of the 2026-12-09 notes entry on personal files that kept `AGENTS.md` tracked.
+
 ## 2026-12-22: dependabot, monthly and grouped (user)
 
 [Why](../../personal/NOTES.md#2026-12-22-dependabot-monthly-and-grouped).
